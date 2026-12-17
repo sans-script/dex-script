@@ -11,6 +11,12 @@ on:
   push:
     tags:
       - 'client-v*'
+    # a release is also published when client/RELEASE_TAG changes on main (the tag is created by the
+    # release step), so a release does not need a tag push
+    branches:
+      - main
+    paths:
+      - 'client/RELEASE_TAG'
 
 permissions:
   contents: write
@@ -29,8 +35,13 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.scrcpy_version }}
         run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            if [[ "$GITHUB_REF_NAME" =~ ^client-v([0-9]+\.[0-9]+\.[0-9]+)(-[A-Za-z0-9.-]+)?$ ]]; then
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_TYPE" == branch && "$GITHUB_EVENT_NAME" == push ]]; then
+            tag="$(tr -d '[:space:]' < client/RELEASE_TAG)"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == tag || "$GITHUB_EVENT_NAME" == push ]]; then
+            if [[ "$tag" =~ ^client-v([0-9]+\.[0-9]+\.[0-9]+)(-[A-Za-z0-9.-]+)?$ ]]; then
               version="${BASH_REMATCH[1]}"
             else
               echo 'Expected client-vX.Y.Z or client-vX.Y.Z-dexN' >&2
@@ -115,11 +126,12 @@ jobs:
           if-no-files-found: error
 
       - name: Publish client release
-        if: github.ref_type == 'tag'
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Patched scrcpy client ${{ github.ref_name }}
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Patched scrcpy client ${{ steps.version.outputs.tag }}
           fail_on_unmatched_files: true
           files: |
             client-artifacts/scrcpy.exe
