@@ -18,7 +18,6 @@ printf 'adb %s\n' "$*" >> "$FAKE_LOG"
 case "$*" in
   "devices -l") if [ -n "${FAKE_WIFI:-}" ]; then printf 'List of devices attached\n192.168.1.5:37123 device product:dm1q model:SM_S931B\n'; else printf 'List of devices attached\nR5CX1234567 device usb:1-2 product:dm1q model:SM_S931B\n'; fi ;;
   *"settings get system mouse_pointer_acceleration_enabled"*) echo "${FAKE_ACCEL:-null}" ;;
-  *"settings get system dex_flow_pointer"*) echo "${FAKE_FLOW:-1}" ;;
   *"getprop ro.product.model"*) echo "SM-S931B" ;;
   *"getprop ro.product.marketname"*) echo "Galaxy S25" ;;
   *"getprop ro.serialno"*) echo "R5CX1234567" ;;
@@ -148,8 +147,6 @@ expect "settings put system screen_brightness 180"
 expect "settings put system screen_brightness_mode 1"
 grep -q "Overlay display 31 created" <<< "$out" || fail "overlay message: $out"
 expect "settings put system mouse_pointer_acceleration_enabled 0" # unset = Android default on
-expect "settings put system dex_flow_pointer 0"
-expect "settings put system dex_flow_pointer 1" # restored on exit
 expect "settings delete system mouse_pointer_acceleration_enabled" # back to unset on exit
 [ -e "$log.overlay" ] && fail "overlay display must be removed on exit"
 awk '/scrcpy -s/{f=1} /settings delete global overlay_display_devices/{if(!f){exit 1}}' "$log" || fail "overlay removed only after scrcpy"
@@ -163,7 +160,6 @@ awk '/scrcpy -s/{f=1} /mouse_pointer_acceleration_enabled 1/{if(!f){exit 1}}' "$
 : > "$log"
 FAKE_ACCEL=1 bash "$here/bin/dex" code --mouse sdk >/dev/null 2>&1 || fail "sdk start"
 grep -q "mouse_pointer_acceleration_enabled 0" "$log" && fail "sdk mouse must not touch acceleration"
-grep -q "dex_flow_pointer 0" "$log" && fail "sdk mouse must not touch the flow pointer"
 echo "DEX_MOUSE_ACCEL=1" >> "$tmp/cfg/config"
 : > "$log"
 FAKE_ACCEL=1 bash "$here/bin/dex" code >/dev/null 2>&1 || fail "accel keep start"

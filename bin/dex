@@ -82,7 +82,6 @@ Config: $CONFIG
   DEX_FREEFORM, DEX_FREEFORM_SUPPORT (0|1, unset = leave the phone's value alone),
   DEX_DISPLAY (auto|overlay|virtual), DEX_SERVER (auto|patched|stock), DEX_MOUSE (uhid|sdk),
   DEX_MOUSE_ACCEL (0|1, default 0: phone mouse acceleration off while DeX runs with the uhid mouse),
-  DEX_FLOW_POINTER (0|1, default 0: Samsung flow pointer off while DeX runs with the uhid mouse),
   DEX_VIDEO_BUFFER (ms; Wi-Fi default 0 with the uhid mouse, 50 with sdk),
   DEX_IME (hide|local|fallback|default; default hide: no on-screen keyboard on the DeX screen),
   DEX_FORCE_DESKTOP (1 = also set force_desktop_mode_on_external_displays while DeX runs),
@@ -460,24 +459,6 @@ mouse_accel_off() {
   phone_shell settings put system mouse_pointer_acceleration_enabled 0 >/dev/null
   say "${C_DIM}Phone mouse acceleration off while DeX runs (smooth pointer over Wi-Fi; DEX_MOUSE_ACCEL=1 keeps it).${C_OFF}"
 }
-# Samsung's DeX "flow pointer" (system dex_flow_pointer=1) moves the mouse pointer between the
-# tablet and the DeX display on its own and kept the UHID mouse pointer on the tablet screen,
-# even though scrcpy associates the mouse with the DeX display. Off for the session with the uhid
-# mouse (config DEX_FLOW_POINTER=1 keeps it), restored on exit. Only a Samsung setting.
-SAVED_FLOW_POINTER=""
-flow_pointer_off() {
-  [ "$(cfg_get DEX_FLOW_POINTER)" = 1 ] && return 0
-  local cur
-  cur="$(phone_shell settings get system dex_flow_pointer)"
-  [ "$cur" = 1 ] || return 0 # off, unset or not a Samsung phone
-  SAVED_FLOW_POINTER="$cur"
-  phone_shell settings put system dex_flow_pointer 0 >/dev/null
-  say "${C_DIM}Samsung flow pointer off while DeX runs (keeps the mouse on the DeX display; DEX_FLOW_POINTER=1 keeps it).${C_OFF}"
-}
-flow_pointer_restore() {
-  [ -n "$SAVED_FLOW_POINTER" ] && phone_shell settings put system dex_flow_pointer "$SAVED_FLOW_POINTER" >/dev/null
-  SAVED_FLOW_POINTER=""
-}
 mouse_accel_restore() {
   case "$SAVED_MOUSE_ACCEL" in
     "") ;;
@@ -504,7 +485,7 @@ windowing_keeper_stop() {
   kill "$(cat "$KEEPER_PID_FILE")" 2>/dev/null || true
   rm -f "$KEEPER_PID_FILE"
 }
-restore_phone() { windowing_keeper_stop; dim_off; freeform_support_off; force_desktop_off; overlay_destroy; mouse_accel_restore; flow_pointer_restore; }
+restore_phone() { windowing_keeper_stop; dim_off; freeform_support_off; force_desktop_off; overlay_destroy; mouse_accel_restore; }
 
 # --- screen size --------------------------------------------------------------------
 detect_screen() { # prints "WxH" or nothing
@@ -717,7 +698,7 @@ start() { # start PROFILE -> returns 0 ok, 1 error, 2 no device
   remember_phone
   wake_phone
   if [ "$FREEFORM" = 1 ]; then freeform_support_set "$(want_freeform_support)"; force_desktop_on; fi
-  if [ "$profile" != mirror ] && [ "$mouse" = uhid ]; then mouse_accel_off; flow_pointer_off; fi
+  if [ "$profile" != mirror ] && [ "$mouse" = uhid ]; then mouse_accel_off; fi
   if [ "$screen" = dim ]; then dim_on; fi
   trap 'restore_phone; debug_stop' INT TERM # Ctrl+C: scrcpy exits on its own, we just clean up
   if [ "$display" = overlay ]; then
