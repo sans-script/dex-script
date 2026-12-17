@@ -25,6 +25,16 @@ not available (see [How it works](#how-it-works)).
 > - With the patched server the virtual display is already a desktop, so `dex` no longer forces it
 >   into freeform (that made Recents and the desktops view open full screen, then detach into a
 >   window). `DEX_FREEFORM=1` forces it again.
+>
+> - **Loopback Wireless DeX** (display mode `wireless`, default on Samsung when installed): on the
+>   virtual and overlay displays Samsung keeps the mouse pointer on the phone screen, because its
+>   input stack only sends the pointer to a display it registered as DeX. `dex` now runs the small
+>   server from [ScrcpyDex](https://github.com/Aureliano021/ScrcpyDex) (Apache-2.0, pinned by
+>   commit and SHA-256, downloaded by the installer), which starts a *Wireless DeX* session to
+>   `127.0.0.1` and answers the Miracast handshake itself. Samsung creates a real DeX display
+>   (its own taskbar, auto-hide, wallpaper and settings) and `dex` mirrors it with `--display-id`:
+>   mouse and keyboard work like physical ones. If Samsung refuses, `dex` falls back to the
+>   virtual display; `--display virtual` (or `DEX_DISPLAY=virtual`) skips it.
 
 ## Install (one line)
 
@@ -264,5 +274,8 @@ with the patched server via `SCRCPY_SERVER_PATH`) it adds `--new-display=WxH/DPI
 --no-vd-destroy-content` and runs `wm set-display-windowing-mode -d <id> 5` (freeform) when the
 display appears. With the overlay display (One UI 8.5/9, stock server) it first runs `settings put
 global overlay_display_devices WxH/DPI`, waits for the overlay display id, forces freeform on it
-and mirrors it with `--display-id=<id>`; when DeX closes it deletes the setting again. See
+and mirrors it with `--display-id=<id>`; when DeX closes it deletes the setting again. With the
+loopback Wireless DeX it pushes `scrcpydex-server.jar` to `/data/local/tmp`, runs it with
+`app_process ... activate`, waits for `DEX_ACTIVATED_DISPLAY_ID=<id>` and mirrors that display;
+on exit it runs the same server with `disconnect`. See
 [docs/DESIGN.md](docs/DESIGN.md) for why.

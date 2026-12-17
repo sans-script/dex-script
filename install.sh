@@ -114,6 +114,25 @@ main() {
     warn "Patched scrcpy server ($srv_tag) not available yet; dex uses the stock server (overlay display on One UI 8.5+/9)."
   fi
 
+  # --- loopback Wireless DeX server (optional) --------------------------------
+  # ScrcpyDex by Aureliano021 (Apache-2.0), pinned by commit and SHA256: on Samsung it gives a real
+  # DeX display where the mouse works like a physical one. dex falls back to the virtual display.
+  local wl_url="https://raw.githubusercontent.com/Aureliano021/ScrcpyDex/0bee9b24b9c45d3a40b3d7fb29531d57a8945469/server/scrcpydex-server.jar"
+  local wl_sha="c57d704ab4116fc43e0370d746455c6c80170391f17082561d80cc926ab0c15c"
+  local wl_dst="$root/scrcpy/scrcpydex-server.jar"
+  if [ -f "$wl_dst" ] && [ "$(sha256_of "$wl_dst")" = "$wl_sha" ]; then
+    ok "Loopback Wireless DeX server already installed"
+  elif fetch "$wl_url" "$tmp/scrcpydex-server.jar" 2>/dev/null; then
+    if [ "$(sha256_of "$tmp/scrcpydex-server.jar")" = "$wl_sha" ]; then
+      mv -f "$tmp/scrcpydex-server.jar" "$wl_dst"
+      ok "Installed the loopback Wireless DeX server (ScrcpyDex): real DeX display with a working mouse on Samsung"
+    else
+      warn "Loopback Wireless DeX server: SHA256 mismatch, not installed (dex uses the virtual display)."
+    fi
+  else
+    warn "Loopback Wireless DeX server not downloaded; dex uses the virtual display."
+  fi
+
   # --- CLI --------------------------------------------------------------------
   if [ -n "${DEX_SOURCE_DIR:-}" ]; then
     cp "$DEX_SOURCE_DIR/bin/dex" "$tmp/dex" || die "Cannot read $DEX_SOURCE_DIR/bin/dex"

@@ -7,6 +7,7 @@ $script:configFile = Join-Path $script:configDir 'config'
 $script:adb = if ($env:DEX_ADB) { $env:DEX_ADB } else { Join-Path $script:root 'scrcpy/adb.exe' }
 $script:scrcpy = if ($env:DEX_SCRCPY) { $env:DEX_SCRCPY } else { Join-Path $script:root 'scrcpy/scrcpy.exe' }
 $script:serverPatched = if ($env:DEX_SERVER_PATCHED) { $env:DEX_SERVER_PATCHED } else { Join-Path $script:root 'scrcpy/scrcpy-server-dex' }
+$script:wirelessJar = if ($env:DEX_WIRELESS_JAR) { $env:DEX_WIRELESS_JAR } else { Join-Path $script:root 'scrcpy/scrcpydex-server.jar' } # ScrcpyDex loopback Wireless DeX server (installer)
 $script:serverMode = 'stock'
 $script:config = @{}
 if (Test-Path $script:configFile) {
@@ -105,7 +106,10 @@ Options (start commands):
   --screen-off       same as --screen off
   --fullscreen       start fullscreen at your monitor's resolution (native DeX feel)
   --no-freeform      skip the One UI 8.5+/9 windowing fix
-  --display auto|overlay|virtual
+  --display auto|wireless|overlay|virtual
+                     wireless (default on Samsung when installed): a loopback Wireless
+                     DeX session (ScrcpyDex); Samsung creates a real DeX display, so the
+                     mouse and keyboard work like physical ones. Falls back to virtual.
                      overlay (default on One UI 8.5+/9 with the stock server): DeX runs on a
                      system overlay display, the only kind Android 16 QPR2+/17 gives real
                      desktop windows (title bars, drag, resize, minimize) with the stock
@@ -130,7 +134,7 @@ panel off; on some Galaxy phones DeX then stops responding -> run: dex wake
 Config: {CONFIG}
   DEX_SCREEN, DEX_FULLSCREEN, DEX_RES, DEX_DPI, DEX_SHORTCUT_MOD, DEX_EXTRA_ARGS,
   DEX_FREEFORM, DEX_FREEFORM_SUPPORT (0|1, unset = leave the phone's value alone),
-  DEX_DISPLAY (auto|overlay|virtual), DEX_SERVER (auto|patched|stock), DEX_MOUSE (uhid|sdk),
+  DEX_DISPLAY (auto|wireless|overlay|virtual), DEX_SERVER (auto|patched|stock), DEX_MOUSE (uhid|sdk),
   DEX_MOUSE_ACCEL (0|1, default 0: phone mouse acceleration off while DeX runs with the uhid mouse),
   DEX_VIDEO_BUFFER (ms; Wi-Fi default 0 with the uhid mouse, 50 with sdk),
   DEX_IME (hide|local|fallback|default; default hide: no on-screen keyboard on the DeX screen),
@@ -390,6 +394,12 @@ function Get-WantedDisplay {
     $value = $script:opt.Display
     if (!$value) { $value = Get-Cfg 'DEX_DISPLAY' }
     if ($value -in @('overlay', 'virtual')) { return $value }
+    if ($value -eq 'wireless') {
+        if (Test-Path -LiteralPath $script:wirelessJar -PathType Leaf) { return 'wireless' }
+        Write-Warn "Loopback Wireless DeX server not installed ($($script:wirelessJar)): run dex update."
+    } elseif ((Test-Path -LiteralPath $script:wirelessJar -PathType Leaf) -and (Test-Samsung)) {
+        return 'wireless'
+    }
     if ($script:serverMode -eq 'patched') { return 'virtual' }
     $ui = Get-PhoneValue @('getprop', 'ro.build.version.oneui')
     if ($ui -match '^\d+$') {
@@ -419,6 +429,70 @@ function Invoke-OverlayDestroy {
     if (!$script:overlayId) { return }
     Invoke-Phone @('settings', 'delete', 'global', 'overlay_display_devices') | Out-Null
     $script:overlayId = ''
+}
+# Loopback Wireless DeX (from ScrcpyDex, github.com/Aureliano021/ScrcpyDex, Apache-2.0): a small server
+# run as the shell user asks Samsung's Wi-Fi display service for a *Wireless DeX* session to
+# 127.0.0.1 and answers the Miracast RTSP handshake itself. Samsung then creates a real DeX display
+# and registers it as the DeX display of its input stack, so the UHID mouse gets its pointer there
+# (on scrcpy's virtual/overlay displays Samsung keeps the pointer on the phone screen).
+$script:wirelessId = ''
+$script:wirelessProc = $null
+$script:wirelessRemote = '/data/local/tmp/dex-wireless.jar'
+function Get-WirelessCurrentId { # id of the live ScrcpyDeX display, or ''
+    foreach ($line in @(Invoke-Phone @('dumpsys', 'display'))) {
+        if ("$line" -match '"ScrcpyDeX", displayId (\d+)') { return $Matches[1] }
+    }
+    return ''
+}
+# Samsung sometimes drops the loopback session and builds a new DeX display with another id; scrcpy
+# then stops. $true (wirelessId updated) when DeX is back on a new display; $false when the session
+# simply ended (window closed: the display is still there) or could not be brought back.
+function Invoke-WirelessReattach {
+    $old = $script:wirelessId
+    $settle = if ($env:DEX_WIRELESS_SETTLE -match '^\d+$') { [int]$env:DEX_WIRELESS_SETTLE } else { 2 }
+    Start-Sleep -Seconds $settle # let Samsung finish rebuilding the display
+    $id = Get-WirelessCurrentId
+    if ($id -eq $old) { return $false } # same display still alive: the user closed the window
+    if (!$id) {
+        Invoke-WirelessDestroy
+        if (!(Invoke-WirelessCreate)) { return $false }
+        $id = $script:wirelessId
+    }
+    $script:wirelessId = $id
+    return $true
+}
+function Test-Samsung { return ((Get-PhoneValue @('getprop', 'ro.product.manufacturer')) -match '^samsung$') }
+function Invoke-WirelessCreate {
+    & $script:adb -s $script:serial push $script:wirelessJar $script:wirelessRemote 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { return $false }
+    $out = Join-Path ([IO.Path]::GetTempPath()) "dex-wireless-$PID.out"
+    $err = "$out.err"
+    try {
+        $script:wirelessProc = Start-Process -FilePath $script:adb -PassThru -WindowStyle Hidden `
+            -RedirectStandardOutput $out -RedirectStandardError $err `
+            -ArgumentList "-s $($script:serial) shell CLASSPATH=$($script:wirelessRemote) app_process / com.scrcpydex.server.Server activate"
+    } catch { return $false }
+    for ($i = 0; $i -lt 100; $i++) { # up to 25 s: the RTSP handshake alone may take a few seconds
+        $text = Get-Content -LiteralPath $out -Raw -ErrorAction SilentlyContinue
+        if ($text -match 'DEX_ACTIVATED_DISPLAY_ID=(\d+)') {
+            $script:wirelessId = $Matches[1]
+            Remove-Item -LiteralPath $out, $err -ErrorAction SilentlyContinue
+            return $true
+        }
+        if ($script:wirelessProc.HasExited) { break } # server exited: refused or incompatible
+        Start-Sleep -Milliseconds 250
+    }
+    $lines = @(Get-Content -LiteralPath $out, $err -ErrorAction SilentlyContinue)
+    if ($lines.Count) { $lines | Select-Object -Last 5 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkGray } }
+    Remove-Item -LiteralPath $out, $err -ErrorAction SilentlyContinue
+    Invoke-WirelessDestroy
+    return $false
+}
+function Invoke-WirelessDestroy {
+    if (!$script:wirelessProc) { return }
+    if (!$script:wirelessProc.HasExited) { Stop-Process -Id $script:wirelessProc.Id -Force -ErrorAction SilentlyContinue }
+    Invoke-Phone @("CLASSPATH=$($script:wirelessRemote)", 'app_process', '/', 'com.scrcpydex.server.Server', 'disconnect') | Out-Null
+    $script:wirelessProc = $null; $script:wirelessId = ''
 }
 function Invoke-ForceDesktop {
     if ((Get-Cfg 'DEX_FORCE_DESKTOP') -ne '1') { return }
@@ -468,6 +542,7 @@ function Invoke-PhoneRestore {
     elseif ($script:savedAccel) { Invoke-Phone @('settings', 'put', 'system', 'mouse_pointer_acceleration_enabled', $script:savedAccel) | Out-Null }
     $script:savedAccel = ''
     Invoke-OverlayDestroy
+    Invoke-WirelessDestroy
     $script:savedDesktop = ''
     $script:savedBri = ''; $script:savedBriMode = ''; $script:savedFf = ''
 }
@@ -611,6 +686,8 @@ function Invoke-DexStart([string]$Kind) {
         $script:serverMode = Get-WantedServer
         $display = Get-WantedDisplay
     }
+    $watchAsked = $watch
+    if ($display -eq 'wireless') { $watch = $false } # a real DeX display: Samsung manages its windowing
     # With the patched server the virtual display is already a desktop: DeX decides what opens as a
     # window, so its windowing mode is reset to undefined (0) instead of forced to freeform (5),
     # which made Recents / the desktops view detach into a window. DEX_FREEFORM=1 forces 5.
@@ -621,6 +698,7 @@ function Invoke-DexStart([string]$Kind) {
     $scrcpyArgs = @('-s', $script:serial)
     if ($Kind -ne 'mirror') {
         if ($display -eq 'overlay') { $scrcpyArgs += '--display-id=OVERLAY' }
+        elseif ($display -eq 'wireless') { $scrcpyArgs += '--display-id=WIRELESS' }
         else { $scrcpyArgs += @("--new-display=$res/$dpi", '--flex-display', '--no-vd-destroy-content') }
         $scrcpyArgs += @('--keyboard=uhid', "--mouse=$mouse", '--mouse-bind=++++:bhsn')
         # The PC keyboard is a real (UHID) keyboard: hide the phone's on-screen keyboard on the DeX
@@ -669,6 +747,26 @@ function Invoke-DexStart([string]$Kind) {
         if ($watch) { Invoke-FreeformSupport (Get-WantedFreeformSupport); Invoke-ForceDesktop }
         if ($Kind -ne 'mirror' -and $mouse -eq 'uhid') { Disable-MouseAcceleration }
         if ($screen -eq 'dim') { Invoke-DimOn }
+        if ($display -eq 'wireless') {
+            Write-Host 'Starting a loopback Wireless DeX session on the phone...'
+            if (Invoke-WirelessCreate) {
+                Write-Ok "Wireless DeX display $($script:wirelessId) ready: Samsung's own DeX, mouse and keyboard work as physical devices."
+                $scrcpyArgs = @($scrcpyArgs | ForEach-Object {
+                    if ($_ -eq '--display-id=WIRELESS') { "--display-id=$($script:wirelessId)" } else { $_ }
+                })
+            } else {
+                Write-Warn "Samsung did not start the loopback Wireless DeX; falling back to scrcpy's virtual display (DEX_DISPLAY=virtual skips this)."
+                $display = 'virtual'
+                $watch = $watchAsked
+                if ($watch) {
+                    Invoke-FreeformSupport (Get-WantedFreeformSupport); Invoke-ForceDesktop
+                    if ($script:serverMode -eq 'patched' -and $freeform -ne '1') { $script:windowingMode = '0' }
+                }
+                $scrcpyArgs = @($scrcpyArgs | ForEach-Object {
+                    if ($_ -eq '--display-id=WIRELESS') { "--new-display=$res/$dpi"; '--flex-display'; '--no-vd-destroy-content' } else { $_ }
+                })
+            }
+        }
         if ($display -eq 'overlay') {
             if (Invoke-OverlayCreate $res $dpi) {
                 Write-Ok "Overlay display $($script:overlayId) created ($res @ $dpi dpi): DeX runs on it like on an external monitor."
@@ -691,7 +789,18 @@ function Invoke-DexStart([string]$Kind) {
         if ($Kind -ne 'mirror' -and $mouse -eq 'uhid') {
             Write-Host 'The DeX window captures the mouse (real HID mouse on the phone). Press Alt to give it back to the PC, click the window to capture again.' -ForegroundColor DarkGray
         }
-        $code = Get-ExitCode (Invoke-Scrcpy $scrcpyArgs $watch)
+        $tries = 0
+        while ($true) {
+            $code = Get-ExitCode (Invoke-Scrcpy $scrcpyArgs $watch)
+            if ($display -ne 'wireless' -or $tries -ge 5) { break }
+            $prev = $script:wirelessId
+            if (!(Invoke-WirelessReattach)) { break }
+            $tries++
+            Write-Warn "Samsung restarted the Wireless DeX session (display $prev -> $($script:wirelessId)); reconnecting..."
+            $scrcpyArgs = @($scrcpyArgs | ForEach-Object {
+                if ($_ -eq "--display-id=$prev") { "--display-id=$($script:wirelessId)" } else { $_ }
+            })
+        }
     } finally { try { Invoke-PhoneRestore } finally { Invoke-DebugStop } } # also runs on Ctrl+C
     if ($code -eq 0) { Write-Ok 'DeX closed. Your apps moved back to the phone.' }
     elseif ($code -eq 2) { Write-Warn 'The phone disconnected (cable unplugged, Wi-Fi dropped or the phone slept).' }
@@ -822,7 +931,8 @@ function Invoke-Doctor {
     $script:serverMode = Get-WantedServer
     $missing = if (Test-Path -LiteralPath $script:serverPatched -PathType Leaf) { '' } else { ' MISSING' }
     Write-Host "server:           $($script:serverMode) (patched = dex build with desktop-capable virtual display; file: $($script:serverPatched)$missing)"
-    Write-Host "display mode:     $(Get-WantedDisplay) (overlay = real desktop windows on One UI 8.5+/9; virtual = scrcpy display)"
+    $wlMissing = if (Test-Path -LiteralPath $script:wirelessJar -PathType Leaf) { '' } else { ' MISSING' }
+    Write-Host "display mode:     $(Get-WantedDisplay) (wireless = loopback Wireless DeX, mouse works, file: $($script:wirelessJar)$wlMissing; overlay = system overlay display; virtual = scrcpy display)"
     Write-Host "force desktop:    $(Get-PhoneValue @('settings', 'get', 'global', 'force_desktop_mode_on_external_displays')) (DEX_FORCE_DESKTOP=$(Get-Cfg 'DEX_FORCE_DESKTOP'))"
     Write-Host "mouse mode:       $(Get-WantedMouse) (uhid = real HID mouse on the DeX display, needs Android 15+; sdk = injected touch)"
     Write-Host "mouse accel:      $(Get-PhoneValue @('settings', 'get', 'system', 'mouse_pointer_acceleration_enabled')) (dex turns it off while DeX runs with uhid unless DEX_MOUSE_ACCEL=1)"
@@ -1107,7 +1217,7 @@ function Invoke-Menu {
                     }
                     'virtual' {
                         Save-ConfigValue 'DEX_DISPLAY' ''
-                        $script:tuiMsg = @('Display: auto (overlay on One UI 8.5+/9, virtual otherwise).', 'Green')
+                        $script:tuiMsg = @('Display: auto (loopback Wireless DeX on Samsung when installed, else overlay or virtual).', 'Green')
                     }
                     default {
                         Save-ConfigValue 'DEX_DISPLAY' 'overlay'
@@ -1231,7 +1341,7 @@ try {
     if ($script:opt.Dpi -and $script:opt.Dpi -notmatch '^[1-9]\d*$') { throw '--dpi must be a positive number.' }
     if ($script:opt.Screen -notin @('', 'on', 'dim', 'off')) { throw '--screen must be on, dim or off.' }
     if ($script:opt.Mouse -notin @('', 'uhid', 'sdk')) { throw '--mouse must be uhid or sdk' }
-    if ($script:opt.Display -notin @('', 'auto', 'overlay', 'virtual')) { throw '--display must be auto, overlay or virtual' }
+    if ($script:opt.Display -notin @('', 'auto', 'wireless', 'overlay', 'virtual')) { throw '--display must be auto, wireless, overlay or virtual' }
     if ($script:opt.Server -notin @('', 'auto', 'patched', 'stock')) { throw '--server must be auto, patched or stock' }
     if ($script:opt.Server -eq 'auto') { $script:opt.Server = '' }
     if ($script:opt.Display -eq 'auto') { $script:opt.Display = '' }

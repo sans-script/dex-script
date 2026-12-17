@@ -18,6 +18,12 @@ printf 'adb %s\n' "$*" >> "$FAKE_LOG"
 case "$*" in
   "devices -l") if [ -n "${FAKE_WIFI:-}" ]; then printf 'List of devices attached\n192.168.1.5:37123 device product:dm1q model:SM_S931B\n'; else printf 'List of devices attached\nR5CX1234567 device usb:1-2 product:dm1q model:SM_S931B\n'; fi ;;
   *"settings get system mouse_pointer_acceleration_enabled"*) echo "${FAKE_ACCEL:-null}" ;;
+  *"getprop ro.product.manufacturer"*) echo "${FAKE_MANUFACTURER:-samsung}" ;;
+  *"app_process / com.scrcpydex.server.Server activate"*)
+    if [ -n "${FAKE_NO_WIRELESS:-}" ]; then echo "E IWifiDisplayConnectionCallback: Connection failed with code: 1"; exit 1; fi
+    id="$(cat "$FAKE_LOG.wlid" 2>/dev/null || echo 41)"; echo "$id" > "$FAKE_LOG.wlcur"
+    echo "I Samsung DeX ready for streaming! ID=$id"; echo "DEX_ACTIVATED_DISPLAY_ID=$id"; sleep 2 ;;
+  *"app_process / com.scrcpydex.server.Server disconnect"*) rm -f "$FAKE_LOG.wlcur" ;;
   *"getprop ro.product.model"*) echo "SM-S931B" ;;
   *"getprop ro.product.marketname"*) echo "Galaxy S25" ;;
   *"getprop ro.serialno"*) echo "R5CX1234567" ;;
@@ -32,7 +38,8 @@ case "$*" in
   *"wm set-display-windowing-mode"*) exit 0 ;;
   *"settings put global overlay_display_devices"*) touch "$FAKE_LOG.overlay" ;;
   *"settings delete global overlay_display_devices"*) rm -f "$FAKE_LOG.overlay" ;;
-  *"dumpsys display"*) if [ -e "$FAKE_LOG.overlay" ] && [ -z "${FAKE_NO_OVERLAY:-}" ]; then echo '    mBaseDisplayInfo=DisplayInfo{"Overlay #1", displayId 31, displayGroupId 0, FLAG_PRESENTATION, FLAG_TRUSTED, real 1536 x 864, type OVERLAY, uniqueId "overlay:1"}'; fi ;;
+  *"dumpsys display"*) if [ -e "$FAKE_LOG.wlcur" ]; then echo "    mBaseDisplayInfo=DisplayInfo{\"ScrcpyDeX\", displayId $(cat "$FAKE_LOG.wlcur"), displayGroupId 0, real 1920 x 1080}"; fi
+    if [ -e "$FAKE_LOG.overlay" ] && [ -z "${FAKE_NO_OVERLAY:-}" ]; then echo '    mBaseDisplayInfo=DisplayInfo{"Overlay #1", displayId 31, displayGroupId 0, FLAG_PRESENTATION, FLAG_TRUSTED, real 1536 x 864, type OVERLAY, uniqueId "overlay:1"}'; fi ;;
   version) echo "Android Debug Bridge version 1.0.41" ;;
   *) ;;
 esac
@@ -44,6 +51,12 @@ case "$*" in --version) echo "scrcpy 5.0.1 <https://github.com/Genymobile/scrcpy
 echo "INFO: ADB device found:"
 echo "[server] INFO: Device: [samsung] samsung SM-S931B (Android 17)"
 case "$*" in *--new-display*) echo "[server] INFO: New display: 1536x864/160 (id=23)" ;; esac
+# FAKE_WL_SWAP: Samsung rebuilds the DeX display as 42 during the first session.
+# FAKE_WL_DROP: the loopback session ends during the first session; a new one comes up as 43.
+if [ ! -e "$FAKE_LOG.swapped" ] && [[ "$*" == *--display-id=41* ]]; then
+  if [ -n "${FAKE_WL_SWAP:-}" ]; then touch "$FAKE_LOG.swapped"; echo 42 > "$FAKE_LOG.wlcur"; fi
+  if [ -n "${FAKE_WL_DROP:-}" ]; then touch "$FAKE_LOG.swapped"; rm -f "$FAKE_LOG.wlcur"; echo 43 > "$FAKE_LOG.wlid"; fi
+fi
 sleep 0.3
 exit 0
 EOF
@@ -51,6 +64,7 @@ chmod +x "$tmp/bin/adb" "$tmp/bin/scrcpy"
 
 export FAKE_LOG="$log" DEX_ADB="$tmp/bin/adb" DEX_SCRCPY="$tmp/bin/scrcpy" DEX_CONFIG_DIR="$tmp/cfg" DEX_NO_TUI=1
 export DEX_SERVER_PATCHED="$tmp/no-patched-server" # tests must not depend on what this machine has installed
+export DEX_WIRELESS_JAR="$tmp/no-wireless-jar" DEX_WIRELESS_SETTLE=0
 
 fail() { echo "FAIL: $*"; echo "--- calls:"; cat "$log"; exit 1; }
 expect() { grep -qF -- "$1" "$log" || fail "expected call: $1"; }
@@ -234,6 +248,44 @@ printf 'DEX_FREEFORM=1\n' >> "$tmp/cfg/config"
 DEX_SERVER_PATCHED="$tmp/scrcpy-server-dex" bash "$here/bin/dex" code >/dev/null 2>&1 || fail "patched forced start exit"
 expect "wm set-display-windowing-mode -d 23 5"
 sed -i.bak '/^DEX_FREEFORM=1$/d' "$tmp/cfg/config" && rm -f "$tmp/cfg/config.bak"
+
+echo "# Samsung + loopback server installed: Wireless DeX display, mirrored with --display-id, disconnected on exit"
+: > "$log"
+touch "$tmp/scrcpydex-server.jar"
+DEX_WIRELESS_JAR="$tmp/scrcpydex-server.jar" bash "$here/bin/dex" code >/dev/null 2>&1 || fail "wireless start exit"
+expect "push $tmp/scrcpydex-server.jar /data/local/tmp/dex-wireless.jar"
+expect "app_process / com.scrcpydex.server.Server activate"
+expect "scrcpy -s R5CX1234567 --display-id=41 --keyboard=uhid --mouse=uhid"
+expect "app_process / com.scrcpydex.server.Server disconnect"
+grep -q "wm set-display-windowing-mode" "$log" && fail "wireless DeX: Samsung manages the windowing mode"
+grep -q -- "--new-display" "$log" && fail "wireless DeX must not create a scrcpy display"
+
+grep -c -- "--display-id=" "$log" | grep -qx 1 || fail "closing the window must not reconnect"
+
+echo "# Samsung rebuilds the DeX display with a new id -> scrcpy reconnects to it"
+: > "$log"; rm -f "$log.swapped" "$log.wlid"
+FAKE_WL_SWAP=1 DEX_WIRELESS_JAR="$tmp/scrcpydex-server.jar" bash "$here/bin/dex" code >/dev/null 2>&1 || fail "wireless swap exit"
+expect "scrcpy -s R5CX1234567 --display-id=41"
+expect "scrcpy -s R5CX1234567 --display-id=42"
+
+echo "# the loopback session drops -> dex starts a new one and reconnects"
+: > "$log"; rm -f "$log.swapped" "$log.wlid"
+FAKE_WL_DROP=1 DEX_WIRELESS_JAR="$tmp/scrcpydex-server.jar" bash "$here/bin/dex" code >/dev/null 2>&1 || fail "wireless drop exit"
+expect "scrcpy -s R5CX1234567 --display-id=43"
+[ "$(grep -c "Server activate" "$log")" = 2 ] || fail "expected a second activate"
+rm -f "$log.swapped" "$log.wlid"
+
+echo "# Samsung refuses the loopback session -> falls back to the virtual display"
+: > "$log"
+FAKE_NO_WIRELESS=1 DEX_WIRELESS_JAR="$tmp/scrcpydex-server.jar" bash "$here/bin/dex" code >/dev/null 2>&1 || fail "wireless fallback exit"
+expect "app_process / com.scrcpydex.server.Server activate"
+expect "--new-display="
+expect "wm set-display-windowing-mode -d 23 5"
+
+echo "# not a Samsung phone -> no loopback session"
+: > "$log"
+FAKE_MANUFACTURER=google DEX_WIRELESS_JAR="$tmp/scrcpydex-server.jar" bash "$here/bin/dex" code >/dev/null 2>&1 || fail "non-samsung exit"
+grep -q "com.scrcpydex.server.Server" "$log" && fail "loopback Wireless DeX is Samsung only"
 
 echo "# --no-freeform skips the fix"
 : > "$log"

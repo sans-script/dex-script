@@ -111,6 +111,27 @@ try {
             Write-Warning "Patched scrcpy client ($clientTag) not available yet; keeping the official one."
         } finally { if (Test-Path -LiteralPath $clientTemp) { Remove-Item -LiteralPath $clientTemp -Recurse -Force } }
     }
+    # Optional loopback Wireless DeX server (ScrcpyDex by Aureliano021, Apache-2.0), pinned by commit
+    # and SHA256: on Samsung it gives a real DeX display where the mouse works like a physical one.
+    $wirelessUrl = 'https://raw.githubusercontent.com/Aureliano021/ScrcpyDex/0bee9b24b9c45d3a40b3d7fb29531d57a8945469/server/scrcpydex-server.jar'
+    $wirelessSha = 'C57D704AB4116FC43E0370D746455C6C80170391F17082561D80CC926AB0C15C'
+    $wirelessDestination = Join-Path $scrcpy 'scrcpydex-server.jar'
+    if ((Test-Path -LiteralPath $wirelessDestination -PathType Leaf) -and (Get-FileHash -LiteralPath $wirelessDestination -Algorithm SHA256).Hash -eq $wirelessSha) {
+        Write-Host 'Loopback Wireless DeX server already installed'
+    } else {
+        $wirelessTemp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString() + '.jar')
+        try {
+            Invoke-WebRequest -UseBasicParsing $wirelessUrl -OutFile $wirelessTemp
+            if ((Get-FileHash -LiteralPath $wirelessTemp -Algorithm SHA256).Hash -eq $wirelessSha) {
+                Move-Item -LiteralPath $wirelessTemp -Destination $wirelessDestination -Force
+                Write-Host 'Installed the loopback Wireless DeX server (ScrcpyDex): real DeX display with a working mouse on Samsung'
+            } else {
+                Write-Warning 'Loopback Wireless DeX server: SHA256 mismatch, not installed (dex uses the virtual display).'
+            }
+        } catch {
+            Write-Warning 'Loopback Wireless DeX server not downloaded; dex uses the virtual display.'
+        } finally { if (Test-Path -LiteralPath $wirelessTemp) { Remove-Item -LiteralPath $wirelessTemp -Force } }
+    }
     foreach ($name in @('dex.ps1', 'dex.cmd')) {
         $target = Join-Path $bin $name
         if ($env:DEX_SOURCE_DIR) {

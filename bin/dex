@@ -8,6 +8,7 @@ ROOT="${DEX_HOME:-$HOME/.local/share/dex}"
 SCRCPY="${DEX_SCRCPY:-$ROOT/scrcpy/scrcpy}"
 ADB="${DEX_ADB:-$ROOT/scrcpy/adb}"
 SERVER_PATCHED="${DEX_SERVER_PATCHED:-$ROOT/scrcpy/scrcpy-server-dex}" # built by .github/workflows/server.yml
+WIRELESS_JAR="${DEX_WIRELESS_JAR:-$ROOT/scrcpy/scrcpydex-server.jar}" # ScrcpyDex loopback Wireless DeX server (installer)
 CONFIG_DIR="${DEX_CONFIG_DIR:-$HOME/.config/dex}"
 CONFIG="$CONFIG_DIR/config"
 OS="$(uname -s)"
@@ -55,7 +56,10 @@ Options (start commands):
   --screen-off       same as --screen off
   --fullscreen       start fullscreen at your monitor's resolution (native DeX feel)
   --no-freeform      skip the One UI 8.5+/9 windowing fix
-  --display auto|overlay|virtual
+  --display auto|wireless|overlay|virtual
+                     wireless (default on Samsung when installed): a loopback Wireless
+                     DeX session (ScrcpyDex); Samsung creates a real DeX display, so the
+                     mouse and keyboard work like physical ones. Falls back to virtual.
                      overlay (default on One UI 8.5+/9 with the stock server): DeX runs on a
                      system overlay display, the only kind Android 16 QPR2+/17 gives real
                      desktop windows (title bars, drag, resize, minimize) with the stock
@@ -80,7 +84,7 @@ panel off; on some Galaxy phones DeX then stops responding -> run: dex wake
 Config: $CONFIG
   DEX_SCREEN, DEX_FULLSCREEN, DEX_RES, DEX_DPI, DEX_SHORTCUT_MOD, DEX_EXTRA_ARGS,
   DEX_FREEFORM, DEX_FREEFORM_SUPPORT (0|1, unset = leave the phone's value alone),
-  DEX_DISPLAY (auto|overlay|virtual), DEX_SERVER (auto|patched|stock), DEX_MOUSE (uhid|sdk),
+  DEX_DISPLAY (auto|wireless|overlay|virtual), DEX_SERVER (auto|patched|stock), DEX_MOUSE (uhid|sdk),
   DEX_MOUSE_ACCEL (0|1, default 0: phone mouse acceleration off while DeX runs with the uhid mouse),
   DEX_VIDEO_BUFFER (ms; Wi-Fi default 0 with the uhid mouse, 50 with sdk),
   DEX_IME (hide|local|fallback|default; default hide: no on-screen keyboard on the DeX screen),
@@ -364,6 +368,59 @@ overlay_destroy() {
   phone_shell settings delete global overlay_display_devices >/dev/null
   OVERLAY_ID=""
 }
+# Loopback Wireless DeX (from ScrcpyDex, github.com/Aureliano021/ScrcpyDex, Apache-2.0): a small server
+# run as the shell user asks Samsung's Wi-Fi display service for a *Wireless DeX* session to
+# 127.0.0.1 and answers the Miracast RTSP handshake itself. Samsung then creates a real DeX display
+# (FLAG_WIRELESS_DEX_DISPLAY) and registers it as the DeX display of its input stack, so a UHID mouse
+# gets its pointer there (on scrcpy's virtual/overlay displays Samsung keeps the pointer on the phone
+# screen: "DeX DisplayId: -1"). scrcpy mirrors it with --display-id. Works on models without
+# official Wireless DeX too (tested on a Galaxy Tab S10 Lite, One UI 9).
+WIRELESS_ID=""
+WIRELESS_PID=""
+WIRELESS_REMOTE=/data/local/tmp/dex-wireless.jar
+wireless_create() { # sets WIRELESS_ID; 1 if Samsung refused or the display never appeared
+  local out i=0 id=""
+  out="${TMPDIR:-/tmp}/dex-wireless.$$"
+  "$ADB" -s "$SERIAL" push "$WIRELESS_JAR" "$WIRELESS_REMOTE" >/dev/null 2>&1 || return 1
+  "$ADB" -s "$SERIAL" shell CLASSPATH="$WIRELESS_REMOTE" app_process / com.scrcpydex.server.Server activate > "$out" 2>&1 &
+  WIRELESS_PID=$!
+  while [ $i -lt 100 ]; do # up to 25 s: the RTSP handshake alone may take a few seconds
+    id="$(sed -n 's/.*DEX_ACTIVATED_DISPLAY_ID=\([0-9][0-9]*\).*/\1/p' "$out" 2>/dev/null | head -n 1)"
+    if [ -n "$id" ]; then WIRELESS_ID="$id"; rm -f "$out"; return 0; fi
+    kill -0 "$WIRELESS_PID" 2>/dev/null || break # server exited: refused or incompatible
+    sleep 0.25; i=$((i+1))
+  done
+  if [ -s "$out" ]; then sed 's/^/    /' "$out" | tail -n 5 >&2; fi
+  rm -f "$out"
+  wireless_destroy
+  return 1
+}
+wireless_destroy() {
+  [ -n "$WIRELESS_PID" ] || return 0
+  kill "$WIRELESS_PID" 2>/dev/null || true
+  phone_shell CLASSPATH="$WIRELESS_REMOTE" app_process / com.scrcpydex.server.Server disconnect >/dev/null
+  WIRELESS_PID=""; WIRELESS_ID=""
+}
+wireless_current_id() { # id of the live ScrcpyDeX display, or nothing
+  phone_shell dumpsys display 2>/dev/null | sed -n 's/.*"ScrcpyDeX", displayId \([0-9][0-9]*\).*/\1/p' | head -n 1
+}
+# Samsung sometimes drops the loopback session and builds a new DeX display with another id; scrcpy
+# then stops. Returns 0 (WIRELESS_ID updated) when DeX is back on a new display, 1 when the session
+# simply ended (window closed: the display is still there) or could not be brought back.
+wireless_reattach() {
+  local id old="$WIRELESS_ID"
+  sleep "${DEX_WIRELESS_SETTLE:-2}" # let Samsung finish rebuilding the display
+  id="$(wireless_current_id)"
+  [ "$id" != "$old" ] || return 1 # same display still alive: the user closed the window
+  if [ -z "$id" ]; then
+    wireless_destroy
+    wireless_create || return 1
+    id="$WIRELESS_ID"
+  fi
+  WIRELESS_ID="$id"
+  return 0
+}
+is_samsung() { [ "$(phone_shell getprop ro.product.manufacturer | tr '[:upper:]' '[:lower:]')" = samsung ]; }
 # Patched scrcpy server (server/0001-allows-content-mode-switch.patch, built by CI): on Android 17+
 # it creates the virtual display with ALLOWS_CONTENT_MODE_SWITCH instead of "always show system
 # decorations", which makes it desktop-eligible, so the virtual display gets real windows AND keeps
@@ -381,10 +438,16 @@ want_server() { # prints patched|stock: --server, config DEX_SERVER, else patche
   case "$sdk" in [0-9]*) [ "$sdk" -ge 37 ] && { echo patched; return; } ;; esac
   echo stock
 }
-want_display() { # prints overlay|virtual: --display, config DEX_DISPLAY, else by server / One UI / Android version
+want_display() { # prints wireless|overlay|virtual: --display, config DEX_DISPLAY, else Samsung + loopback server, else by server / One UI / Android version
   local v ui sdk
   v="${OPT_DISPLAY:-$(cfg_get DEX_DISPLAY)}"
   case "$v" in overlay|virtual) echo "$v"; return ;; esac
+  if [ "$v" = wireless ]; then
+    if [ -f "$WIRELESS_JAR" ]; then echo wireless; return; fi
+    warn "Loopback Wireless DeX server not installed ($WIRELESS_JAR): run dex update." >&2
+  elif [ -f "$WIRELESS_JAR" ] && is_samsung; then
+    echo wireless; return
+  fi
   [ "$SERVER_MODE" != patched ] || { echo virtual; return; } # the patched server makes the virtual display desktop-capable
   ui="$(phone_shell getprop ro.build.version.oneui)"
   case "$ui" in
@@ -485,7 +548,7 @@ windowing_keeper_stop() {
   kill "$(cat "$KEEPER_PID_FILE")" 2>/dev/null || true
   rm -f "$KEEPER_PID_FILE"
 }
-restore_phone() { windowing_keeper_stop; dim_off; freeform_support_off; force_desktop_off; overlay_destroy; mouse_accel_restore; }
+restore_phone() { windowing_keeper_stop; dim_off; freeform_support_off; force_desktop_off; overlay_destroy; wireless_destroy; mouse_accel_restore; }
 
 # --- screen size --------------------------------------------------------------------
 detect_screen() { # prints "WxH" or nothing
@@ -627,6 +690,7 @@ start() { # start PROFILE -> returns 0 ok, 1 error, 2 no device
     SERVER_MODE="$(want_server)"
     display="$(want_display)"
   fi
+  [ "$display" != wireless ] || FREEFORM=0 # a real DeX display: Samsung manages its windowing
   # With the patched server the virtual display is already a desktop: DeX decides what opens as a
   # window, so its windowing mode is reset to undefined (0) instead of forced to freeform (5),
   # which made Recents / the desktops view detach into a window. DEX_FREEFORM=1 forces 5.
@@ -639,6 +703,8 @@ start() { # start PROFILE -> returns 0 ok, 1 error, 2 no device
   if [ "$profile" != "mirror" ]; then
     if [ "$display" = overlay ]; then
       args+=("--display-id=OVERLAY") # replaced by the real id once the overlay display exists
+    elif [ "$display" = wireless ]; then
+      args+=("--display-id=WIRELESS") # replaced by the real id once Samsung created the DeX display
     else
       args+=("--new-display=$res/$dpi" --flex-display --no-vd-destroy-content)
     fi
@@ -701,6 +767,24 @@ start() { # start PROFILE -> returns 0 ok, 1 error, 2 no device
   if [ "$profile" != mirror ] && [ "$mouse" = uhid ]; then mouse_accel_off; fi
   if [ "$screen" = dim ]; then dim_on; fi
   trap 'restore_phone; debug_stop' INT TERM # Ctrl+C: scrcpy exits on its own, we just clean up
+  if [ "$display" = wireless ]; then
+    say "Starting a loopback Wireless DeX session on the phone..."
+    if wireless_create; then
+      ok "Wireless DeX display $WIRELESS_ID ready: Samsung's own DeX, mouse and keyboard work as physical devices."
+      local j
+      for j in "${!args[@]}"; do [ "${args[$j]}" = "--display-id=WIRELESS" ] && args[j]="--display-id=$WIRELESS_ID"; done
+    else
+      warn "Samsung did not start the loopback Wireless DeX; falling back to scrcpy's virtual display (DEX_DISPLAY=virtual skips this)."
+      display=virtual
+      [ "${freeform_asked:-}" = 0 ] || FREEFORM=1
+      local rebuilt_w=() b
+      for b in "${args[@]}"; do
+        if [ "$b" = "--display-id=WIRELESS" ]; then rebuilt_w+=("--new-display=$res/$dpi" --flex-display --no-vd-destroy-content); else rebuilt_w+=("$b"); fi
+      done
+      args=("${rebuilt_w[@]}")
+      if [ "$FREEFORM" = 1 ] && [ "$SERVER_MODE" = patched ] && [ "${freeform_asked:-}" != 1 ]; then WINDOWING_MODE=0; fi
+    fi
+  fi
   if [ "$display" = overlay ]; then
     if overlay_create "$res" "$dpi"; then
       ok "Overlay display $OVERLAY_ID created ($res @ $dpi dpi): DeX runs on it like on an external monitor."
@@ -725,8 +809,16 @@ start() { # start PROFILE -> returns 0 ok, 1 error, 2 no device
   if [ "$profile" != "mirror" ] && [ "$mouse" = uhid ]; then
     say "${C_DIM}The DeX window captures the mouse (real HID mouse on the phone). Press $modn to give it back to the PC, click the window to capture again.${C_OFF}"
   fi
-  local rc
-  run_scrcpy "${args[@]}"; rc=$?
+  local rc tries=0 prev k
+  while :; do
+    run_scrcpy "${args[@]}"; rc=$?
+    if [ "$display" != wireless ] || [ "$tries" -ge 5 ]; then break; fi
+    prev="$WIRELESS_ID"
+    wireless_reattach || break
+    tries=$((tries+1))
+    warn "Samsung restarted the Wireless DeX session (display $prev -> $WIRELESS_ID); reconnecting..."
+    for k in "${!args[@]}"; do [ "${args[$k]}" = "--display-id=$prev" ] && args[k]="--display-id=$WIRELESS_ID"; done
+  done
   trap - INT TERM
   restore_phone
   debug_stop
@@ -907,7 +999,7 @@ cmd_doctor() {
   say "freeform support: $ffs (dex sets it to ${wff:-<unchanged>} while DeX runs)"
   SERVER_MODE="$(want_server)"
   say "server:           $SERVER_MODE (patched = dex build with desktop-capable virtual display; file: $SERVER_PATCHED$([ -f "$SERVER_PATCHED" ] || printf ' MISSING'))"
-  say "display mode:     $(want_display) (overlay = real desktop windows on One UI 8.5+/9; virtual = scrcpy display)"
+  say "display mode:     $(want_display) (wireless = loopback Wireless DeX, mouse works, file: $WIRELESS_JAR$([ -f "$WIRELESS_JAR" ] || printf ' MISSING'); overlay = system overlay display; virtual = scrcpy display)"
   say "force desktop:    $(phone_shell settings get global force_desktop_mode_on_external_displays) (DEX_FORCE_DESKTOP=$(cfg_get DEX_FORCE_DESKTOP))"
   say "mouse mode:       $(want_mouse) (uhid = real HID mouse on the DeX display, needs Android 15+; sdk = injected touch)"
   say "mouse accel:      $(phone_shell settings get system mouse_pointer_acceleration_enabled) (dex turns it off while DeX runs with uhid unless DEX_MOUSE_ACCEL=1)"
@@ -1109,7 +1201,7 @@ tui_menu() {
       o|O)
         case "$(cfg_get DEX_DISPLAY)" in
           overlay) cfg_set DEX_DISPLAY virtual; tui_msg "Display: scrcpy virtual display (resizes with the window; no title bars on One UI 8.5+/9)." "$C_WARN" ;;
-          virtual) cfg_set DEX_DISPLAY ""; tui_msg "Display: auto (overlay on One UI 8.5+/9, virtual otherwise)." "$C_OK" ;;
+          virtual) cfg_set DEX_DISPLAY ""; tui_msg "Display: auto (loopback Wireless DeX on Samsung when installed, else overlay or virtual)." "$C_OK" ;;
           *) cfg_set DEX_DISPLAY overlay; tui_msg "Display: overlay (real desktop windows; fixed size; preview on the phone screen)." "$C_OK" ;;
         esac ;;
       v|V)
@@ -1185,7 +1277,7 @@ case "$OPT_RES" in ""|[0-9]*x[0-9]*) ;; *) die "--res must look like 1600x900" ;
 case "$OPT_DPI" in ""|[0-9]*) ;; *) die "--dpi must be a number" ;; esac
 case "$OPT_SCREEN" in ""|on|dim|off) ;; *) die "--screen must be on, dim or off" ;; esac
 case "$OPT_MOUSE" in ""|uhid|sdk) ;; *) die "--mouse must be uhid or sdk" ;; esac
-case "$OPT_DISPLAY" in ""|auto|overlay|virtual) ;; *) die "--display must be auto, overlay or virtual" ;; esac
+case "$OPT_DISPLAY" in ""|auto|wireless|overlay|virtual) ;; *) die "--display must be auto, wireless, overlay or virtual" ;; esac
 [ "$OPT_DISPLAY" != auto ] || OPT_DISPLAY=""
 case "$OPT_SERVER" in ""|auto|patched|stock) ;; *) die "--server must be auto, patched or stock" ;; esac
 [ "$OPT_SERVER" != auto ] || OPT_SERVER=""
