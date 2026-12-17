@@ -19,7 +19,7 @@ $script:serial = ''; $script:transport = ''; $script:usbList = @(); $script:tcpL
 $script:savedFf = ''; $script:savedBri = ''; $script:savedBriMode = ''; $script:lastConnectMsg = ''
 $script:tuiSeen = ''; $script:tuiModel = ''; $script:tuiMsg = @('', 'DarkGray'); $script:scrcpyVer = ''
 $script:menuBottom = 0; $script:col = 0; $script:frameW = 80
-$script:savedDesktop = ''; $script:debugLog = ''; $script:logcatProcess = $null; $script:savedAccel = ''
+$script:savedDesktop = ''; $script:debugLog = ''; $script:logcatProcess = $null; $script:savedAccel = ''; $script:savedFlow = ''
 $script:overlayId = ''
 $script:adbExit = 0
 $script:opt = @{ Mode = 'auto'; Res = ''; Dpi = ''; Screen = ''; Fullscreen = ''; Freeform = ''; Mouse = ''; Display = ''; Server = ''; Debug = $false; Raw = @() }
@@ -132,6 +132,7 @@ Config: {CONFIG}
   DEX_FREEFORM, DEX_FREEFORM_SUPPORT (0|1, unset = leave the phone's value alone),
   DEX_DISPLAY (auto|overlay|virtual), DEX_SERVER (auto|patched|stock), DEX_MOUSE (uhid|sdk),
   DEX_MOUSE_ACCEL (0|1, default 0: phone mouse acceleration off while DeX runs with the uhid mouse),
+  DEX_FLOW_POINTER (0|1, default 0: Samsung flow pointer off while DeX runs with the uhid mouse),
   DEX_VIDEO_BUFFER (ms; Wi-Fi default 0 with the uhid mouse, 50 with sdk),
   DEX_IME (hide|local|fallback|default; default hide: no on-screen keyboard on the DeX screen),
   DEX_FORCE_DESKTOP (1 = also set force_desktop_mode_on_external_displays while DeX runs),
@@ -431,6 +432,18 @@ function Invoke-ForceDesktop {
 # Android's mouse acceleration uses event timestamps; over Wi-Fi the HID mouse moves arrive in
 # bursts, look like a fast flick and throw the pointer across the screen. Off for the session with
 # the uhid mouse (DEX_MOUSE_ACCEL=1 keeps it); unset means Android's default (on).
+# Samsung's DeX "flow pointer" (system dex_flow_pointer=1) moves the mouse pointer between the
+# tablet and the DeX display on its own and kept the UHID mouse pointer on the tablet screen,
+# even though scrcpy associates the mouse with the DeX display. Off for the session with the uhid
+# mouse (config DEX_FLOW_POINTER=1 keeps it), restored on exit. Only a Samsung setting.
+function Disable-FlowPointer {
+    if ((Get-Cfg 'DEX_FLOW_POINTER') -eq '1') { return }
+    $value = Get-PhoneValue @('settings', 'get', 'system', 'dex_flow_pointer')
+    if ($value -ne '1') { return }
+    $script:savedFlow = $value
+    Invoke-Phone @('settings', 'put', 'system', 'dex_flow_pointer', '0') | Out-Null
+    Write-Host 'Samsung flow pointer off while DeX runs (keeps the mouse on the DeX display; DEX_FLOW_POINTER=1 keeps it).' -ForegroundColor DarkGray
+}
 function Disable-MouseAcceleration {
     if ((Get-Cfg 'DEX_MOUSE_ACCEL') -eq '1') { return }
     $value = Get-PhoneValue @('settings', 'get', 'system', 'mouse_pointer_acceleration_enabled')
@@ -467,6 +480,8 @@ function Invoke-PhoneRestore {
     if ($script:savedAccel -eq 'null') { Invoke-Phone @('settings', 'delete', 'system', 'mouse_pointer_acceleration_enabled') | Out-Null }
     elseif ($script:savedAccel) { Invoke-Phone @('settings', 'put', 'system', 'mouse_pointer_acceleration_enabled', $script:savedAccel) | Out-Null }
     $script:savedAccel = ''
+    if ($script:savedFlow) { Invoke-Phone @('settings', 'put', 'system', 'dex_flow_pointer', $script:savedFlow) | Out-Null }
+    $script:savedFlow = ''
     Invoke-OverlayDestroy
     $script:savedDesktop = ''
     $script:savedBri = ''; $script:savedBriMode = ''; $script:savedFf = ''
@@ -667,7 +682,7 @@ function Invoke-DexStart([string]$Kind) {
     Invoke-WakePhone
     try {
         if ($watch) { Invoke-FreeformSupport (Get-WantedFreeformSupport); Invoke-ForceDesktop }
-        if ($Kind -ne 'mirror' -and $mouse -eq 'uhid') { Disable-MouseAcceleration }
+        if ($Kind -ne 'mirror' -and $mouse -eq 'uhid') { Disable-MouseAcceleration; Disable-FlowPointer }
         if ($screen -eq 'dim') { Invoke-DimOn }
         if ($display -eq 'overlay') {
             if (Invoke-OverlayCreate $res $dpi) {
