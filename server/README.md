@@ -2,6 +2,9 @@
 
 `0001-allows-content-mode-switch.patch` contains the two server changes from
 [upstream PR #7055](https://github.com/Genymobile/scrcpy/pull/7055).
+`0002-uhid-display-wait.patch` waits up to 10 s (was 1 s) for the new virtual display before
+attaching the UHID mouse to it, so the pointer appears on the DeX display on slower devices.
+The workflow applies every `server/*.patch` in order.
 On Android 17 (SDK 37) and later, virtual displays with system decorations use
 `ALLOWS_CONTENT_MODE_SWITCH` instead of `SHOULD_SHOW_SYSTEM_DECORATIONS` and
 `OWN_CONTENT_ONLY`, allowing desktop eligibility. Other cases retain upstream behavior.

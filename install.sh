@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Galaxy DeX on PC - installer for Linux (x86_64) and macOS (Apple Silicon / Intel).
-#   curl -fsSL https://raw.githubusercontent.com/ErenKaynak/dex-script/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/sans-script/dex-script/main/install.sh | bash
 # No sudo, everything lives under your home directory.
 set -euo pipefail
 
 main() {
-  local repo="${DEX_REPO:-ErenKaynak/dex-script}"
+  local repo="${DEX_REPO:-sans-script/dex-script}"
   local raw="https://raw.githubusercontent.com/$repo/main"
   local ver="${DEX_SCRCPY_VERSION:-5.0.1}"
   local root="${DEX_HOME:-$HOME/.local/share/dex}"
@@ -94,7 +94,7 @@ main() {
   # Built by .github/workflows/server.yml from the official source plus server/*.patch and
   # published as a release asset of this repo. Optional: dex falls back to the stock server
   # (and to the overlay display on One UI 8.5+/9) when it is missing.
-  local srv_tag="${DEX_SERVER_TAG:-server-v$ver-dex1}"
+  local srv_tag="${DEX_SERVER_TAG:-server-v$ver-dex2}"
   local srv_base="https://github.com/$repo/releases/download/$srv_tag"
   local srv_dst="$root/scrcpy/scrcpy-server-dex"
   if [ -f "$srv_dst" ] && [ "$(cat "$root/scrcpy/SERVER_TAG" 2>/dev/null)" = "$srv_tag" ]; then

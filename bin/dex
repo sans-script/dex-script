@@ -3,7 +3,7 @@
 # Linux / macOS, bash 3.2 compatible, no sudo.
 set -uo pipefail
 
-DEX_REPO="${DEX_REPO:-ErenKaynak/dex-script}"
+DEX_REPO="${DEX_REPO:-sans-script/dex-script}"
 ROOT="${DEX_HOME:-$HOME/.local/share/dex}"
 SCRCPY="${DEX_SCRCPY:-$ROOT/scrcpy/scrcpy}"
 ADB="${DEX_ADB:-$ROOT/scrcpy/adb}"
@@ -594,6 +594,7 @@ start() { # start PROFILE -> returns 0 ok, 1 error, 2 no device
   screen="${OPT_SCREEN:-$(cfg_get DEX_SCREEN)}"
   case "$screen" in on|dim|off) ;; *) screen=on ;; esac
   FREEFORM="${OPT_FREEFORM:-$(cfg_get DEX_FREEFORM)}"
+  local freeform_asked="$FREEFORM"
   [ "$FREEFORM" = 0 ] || FREEFORM=1
   [ "$profile" != "mirror" ] || FREEFORM=0 # no virtual display to fix
 
@@ -603,6 +604,12 @@ start() { # start PROFILE -> returns 0 ok, 1 error, 2 no device
   if [ "$profile" != "mirror" ]; then
     SERVER_MODE="$(want_server)"
     display="$(want_display)"
+  fi
+  # With the patched server the virtual display is already a desktop: DeX decides what opens as a
+  # window. Forcing freeform on top of it made full-screen system UI (Recents, the desktops view)
+  # open full screen and then detach into a window. Only force it when asked (DEX_FREEFORM=1).
+  if [ "$FREEFORM" = 1 ] && [ "$SERVER_MODE" = patched ] && [ "$display" = virtual ] && [ "$freeform_asked" != 1 ]; then
+    FREEFORM=0
   fi
 
   local args=(-s "$SERIAL")

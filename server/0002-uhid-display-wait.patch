@@ -1,0 +1,17 @@
+diff --git a/server/src/main/java/com/genymobile/scrcpy/control/Controller.java b/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
+index 55d6e11..71a3219 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
++++ b/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
+@@ -187,8 +187,10 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
+                     // Mirroring a new virtual display id (using --new-display-id feature) on Android >= 15, where the UHID mouse pointer can be
+                     // associated to the virtual display
+                     try {
+-                        // Wait for at most 1 second until a virtual display id is known
+-                        DisplayData data = waitDisplayData(1000);
++                        // Wait for at most 10 seconds until a virtual display id is known: on slower devices
++                        // (and with DeX starting on the display) it can take longer than 1 second, and without
++                        // the display id the UHID mouse is never associated and stays on the main display
++                        DisplayData data = waitDisplayData(10000);
+                         if (data != null) {
+                             uhidDisplayId = data.virtualDisplayId;
+                         }

@@ -585,6 +585,12 @@ function Invoke-DexStart([string]$Kind) {
         $script:serverMode = Get-WantedServer
         $display = Get-WantedDisplay
     }
+    # With the patched server the virtual display is already a desktop: DeX decides what opens as a
+    # window. Forcing freeform on top of it made full-screen system UI (Recents, the desktops view)
+    # open full screen and then detach into a window. Only force it when asked (DEX_FREEFORM=1).
+    if ($watch -and $script:serverMode -eq 'patched' -and $display -eq 'virtual' -and $freeform -ne '1') {
+        $watch = $false
+    }
     $scrcpyArgs = @('-s', $script:serial)
     if ($Kind -ne 'mirror') {
         if ($display -eq 'overlay') { $scrcpyArgs += '--display-id=OVERLAY' }
@@ -803,7 +809,7 @@ function Invoke-Update {
     if ($env:DEX_SOURCE_DIR) { $installer = Join-Path $env:DEX_SOURCE_DIR 'install.ps1' }
     $downloaded = $false
     if (!$installer -or !(Test-Path -LiteralPath $installer)) {
-        $repo = if ($env:DEX_REPO) { $env:DEX_REPO } else { 'ErenKaynak/dex-script' }
+        $repo = if ($env:DEX_REPO) { $env:DEX_REPO } else { 'sans-script/dex-script' }
         $installer = Join-Path ([IO.Path]::GetTempPath()) ("dex-install-" + [guid]::NewGuid().ToString() + '.ps1')
         $downloaded = $true
     }

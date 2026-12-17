@@ -1,0 +1,34 @@
+diff --git a/app/src/hid/hid_keyboard.c b/app/src/hid/hid_keyboard.c
+index 6477396..f19d403 100644
+--- a/app/src/hid/hid_keyboard.c
++++ b/app/src/hid/hid_keyboard.c
+@@ -108,12 +108,12 @@ static const uint8_t SC_HID_KEYBOARD_REPORT_DESC[] = {
+     0x05, 0x07,
+     // Usage Minimum (0)
+     0x19, 0x00,
+-    // Usage Maximum (101)
++    // Usage Maximum (135)
+     0x29, SC_HID_KEYBOARD_KEYS - 1,
+     // Logical Minimum (0)
+     0x15, 0x00,
+-    // Logical Maximum(101)
+-    0x25, SC_HID_KEYBOARD_KEYS - 1,
++    // Logical Maximum (135), 2-byte form so it is never read as a negative value
++    0x26, SC_HID_KEYBOARD_KEYS - 1, 0x00,
+     // Report Size (8)
+     0x75, 0x08,
+     // Report Count (6)
+diff --git a/app/src/hid/hid_keyboard.h b/app/src/hid/hid_keyboard.h
+index 2d249cc..abf35ae 100644
+--- a/app/src/hid/hid_keyboard.h
++++ b/app/src/hid/hid_keyboard.h
+@@ -13,7 +13,8 @@
+ // Maybe SDL_Keycode is used by most people, but SDL_Scancode is taken from USB
+ // HID protocol.
+ // 0x65 is Application, typically AT-101 Keyboard ends here.
+-#define SC_HID_KEYBOARD_KEYS 0x66
++// Up to 0x87 (Keyboard International1): the ABNT2 "/ ?" key and keypad comma (0x85)
++#define SC_HID_KEYBOARD_KEYS 0x88
+ 
+ #define SC_HID_ID_KEYBOARD 1
+ 

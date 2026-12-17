@@ -1,0 +1,126 @@
+name: Patched scrcpy client (Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      scrcpy_version:
+        description: Upstream scrcpy version (must match the server)
+        required: true
+        default: '5.0.1'
+        type: string
+  push:
+    tags:
+      - 'client-v*'
+
+permissions:
+  contents: write
+
+# Builds scrcpy.exe from the official source plus client/*.patch, cross-compiled with mingw-w64 and
+# linked against the DLLs of the official Windows release (same SDL3 and FFmpeg versions), so the
+# installer only has to replace scrcpy.exe. Built without USB/OTG (-Dusb=false): dex does not use it.
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve upstream version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.scrcpy_version }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ "$GITHUB_REF_NAME" =~ ^client-v([0-9]+\.[0-9]+\.[0-9]+)(-[A-Za-z0-9.-]+)?$ ]]; then
+              version="${BASH_REMATCH[1]}"
+            else
+              echo 'Expected client-vX.Y.Z or client-vX.Y.Z-dexN' >&2
+              exit 1
+            fi
+          else
+            version="$INPUT_VERSION"
+          fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q mingw-w64 meson ninja-build pkgconf unzip
+
+      - name: Download and patch upstream source and release
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          git clone -q --depth 1 --branch "v$VERSION" https://github.com/Genymobile/scrcpy.git "$RUNNER_TEMP/scrcpy"
+          cd "$RUNNER_TEMP/scrcpy"
+          for p in "$GITHUB_WORKSPACE"/client/*.patch; do
+            echo "Applying $(basename "$p")"
+            patch --batch --forward --fuzz=0 -p1 < "$p"
+          done
+          release="https://github.com/Genymobile/scrcpy/releases/download/v$VERSION"
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/release.zip" "$release/scrcpy-win64-v$VERSION.zip"
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/SHA256SUMS.txt" "$release/SHA256SUMS.txt"
+          expected="$(grep "scrcpy-win64-v$VERSION.zip" "$RUNNER_TEMP/SHA256SUMS.txt" | cut -d' ' -f1)"
+          echo "$expected  $RUNNER_TEMP/release.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/release.zip" -d "$RUNNER_TEMP/release"
+          echo "RELEASE_DIR=$RUNNER_TEMP/release/scrcpy-win64-v$VERSION" >> "$GITHUB_ENV"
+
+      - name: Headers matching the release DLLs
+        run: |
+          deps="$RUNNER_TEMP/deps"
+          mkdir -p "$deps/include" "$deps/lib/pkgconfig"
+          sdl_version="$(grep -m1 '^VERSION=' "$RUNNER_TEMP/scrcpy/app/deps/sdl.sh" | cut -d= -f2)"
+          ffmpeg_version="$(grep -m1 '^VERSION=' "$RUNNER_TEMP/scrcpy/app/deps/ffmpeg.sh" | cut -d= -f2)"
+          git clone -q --depth 1 --branch "release-$sdl_version" https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl"
+          cp -r "$RUNNER_TEMP/sdl/include/SDL3" "$deps/include/"
+          git clone -q --depth 1 --branch "n$ffmpeg_version" https://github.com/FFmpeg/FFmpeg.git "$RUNNER_TEMP/ffmpeg"
+          cd "$RUNNER_TEMP/ffmpeg"
+          ./configure --prefix="$deps" --target-os=mingw32 --arch=x86_64 \
+            --cross-prefix=x86_64-w64-mingw32- --enable-cross-compile --disable-everything \
+            --disable-programs --disable-doc --disable-x86asm --enable-shared --disable-static
+          make install-headers
+          # pkg-config entries that link straight against the release DLLs
+          pc() { printf 'Name: %s\nDescription: %s\nVersion: %s\nCflags: -I%s/include\nLibs: %s\n' \
+            "$1" "$1" "$2" "$deps" "$RELEASE_DIR/$3" > "$deps/lib/pkgconfig/$1.pc"; }
+          major() { grep -h "#define $1_VERSION_MAJOR" "$deps"/include/*/version*.h | awk '{print $3}' | head -n 1; }
+          pc sdl3 "$sdl_version" SDL3.dll
+          pc libavformat "$(major LIBAVFORMAT).0.0" "avformat-$(major LIBAVFORMAT).dll"
+          pc libavcodec "$(major LIBAVCODEC).0.0" "avcodec-$(major LIBAVCODEC).dll"
+          pc libavutil "$(major LIBAVUTIL).0.0" "avutil-$(major LIBAVUTIL).dll"
+          pc libswresample "$(major LIBSWRESAMPLE).0.0" "swresample-$(major LIBSWRESAMPLE).dll"
+          printf '#!/bin/sh\nexport PKG_CONFIG_LIBDIR=%s/lib/pkgconfig\nexec pkg-config "$@"\n' "$deps" \
+            | sudo tee /usr/local/bin/x86_64-w64-mingw32-pkg-config > /dev/null
+          sudo chmod +x /usr/local/bin/x86_64-w64-mingw32-pkg-config
+          echo "DEPS_DIR=$deps" >> "$GITHUB_ENV"
+
+      - name: Build scrcpy.exe
+        run: |
+          cd "$RUNNER_TEMP/scrcpy"
+          meson setup build-win64 --cross-file=cross_win64.txt -Dc_args="-I$DEPS_DIR/include" \
+            --buildtype=release --strip -Dcompile_server=false -Dportable=true -Dusb=false
+          ninja -C build-win64
+          mkdir -p "$GITHUB_WORKSPACE/client-artifacts"
+          cp build-win64/app/scrcpy.exe "$GITHUB_WORKSPACE/client-artifacts/"
+          # same DLLs as the official release
+          x86_64-w64-mingw32-objdump -p build-win64/app/scrcpy.exe | grep 'DLL Name'
+          cd "$GITHUB_WORKSPACE/client-artifacts"
+          sha256sum scrcpy.exe > scrcpy.exe.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scrcpy-client-win64-${{ steps.version.outputs.value }}
+          path: |
+            client-artifacts/scrcpy.exe
+            client-artifacts/scrcpy.exe.sha256
+          if-no-files-found: error
+
+      - name: Publish client release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Patched scrcpy client ${{ github.ref_name }}
+          fail_on_unmatched_files: true
+          files: |
+            client-artifacts/scrcpy.exe
+            client-artifacts/scrcpy.exe.sha256

@@ -51,8 +51,11 @@ jobs:
           tar -xzf "$RUNNER_TEMP/scrcpy.tar.gz" \
             --strip-components=1 -C "$RUNNER_TEMP/scrcpy-source"
           cd "$RUNNER_TEMP/scrcpy-source"
-          patch --batch --forward --fuzz=0 -p1 \
-            < "$GITHUB_WORKSPACE/server/0001-allows-content-mode-switch.patch"
+          # every server patch, in order (0001 desktop-capable display, 0002 UHID mouse display wait)
+          for p in "$GITHUB_WORKSPACE"/server/*.patch; do
+            echo "Applying $(basename "$p")"
+            patch --batch --forward --fuzz=0 -p1 < "$p"
+          done
 
       - name: Prepare Android SDK
         run: |

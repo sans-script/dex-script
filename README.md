@@ -12,31 +12,33 @@ gives desktop windows (title bars, drag, resize, minimize), so `dex` ships a pat
 fixes the display flags, and falls back to a system *overlay display* when the patched server is
 not available (see [How it works](#how-it-works)).
 
+> **Fork of [ErenKaynak/dex-script](https://github.com/ErenKaynak/dex-script)**, tested on a
+> Galaxy Tab S10 Lite (One UI 9, Android 17) with a Brazilian ABNT2 keyboard. Changes:
+>
+> - **Server** `server/0002-uhid-display-wait.patch`: scrcpy waited at most 1 s for the new virtual
+>   display before attaching the UHID mouse to it. On slower devices DeX takes longer, the mouse was
+>   never attached and its pointer stayed on the tablet's own screen. Now 10 s.
+> - **Client** `client/0001-hid-keyboard-international-keys.patch` (Windows build by
+>   `.github/workflows/client.yml`): the UHID keyboard dropped HID keys above 0x65, so the ABNT2
+>   `/ ?` key next to the right Shift (0x87) never reached the phone. Pick the **Portuguese
+>   (Brazil)** layout with `dex keyboard`.
+> - With the patched server the virtual display is already a desktop, so `dex` no longer forces it
+>   into freeform (that made Recents and the desktops view open full screen, then detach into a
+>   window). `DEX_FREEFORM=1` forces it again.
+
 ## Install (one line)
 
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://dex.erenkaynak.tr/linux | bash
+curl -fsSL https://raw.githubusercontent.com/sans-script/dex-script/main/install.sh | bash
 ```
 
 **Windows 10 / 11** (PowerShell)
 
 ```powershell
-irm https://dex.erenkaynak.tr/windows | iex
+irm https://raw.githubusercontent.com/sans-script/dex-script/main/install.ps1 | iex
 ```
-
-<details><summary>Direct GitHub links (if the short links are blocked)</summary>
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/ErenKaynak/dex-script/main/install.sh | bash
-```
-
-```powershell
-irm https://raw.githubusercontent.com/ErenKaynak/dex-script/main/install.ps1 | iex
-```
-
-</details>
 
 No sudo / admin, no package manager. Everything goes in your user folder, so it also works on
 locked-down school PCs that reset on reboot. Just re-run the one-liner, it takes a few seconds.

@@ -1,5 +1,5 @@
 # Galaxy DeX per-user installer. Compatible with Windows PowerShell 5.1.
-#   irm https://raw.githubusercontent.com/ErenKaynak/dex-script/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/sans-script/dex-script/main/install.ps1 | iex
 # Runs inside a script block so preferences don't leak into the caller's session (iex),
 # and reports failure with throw instead of exit (exit would close the user's window).
 & {
@@ -8,7 +8,7 @@ Set-StrictMode -Version 2.0
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
-    $repo = if ($env:DEX_REPO) { $env:DEX_REPO } else { 'ErenKaynak/dex-script' }
+    $repo = if ($env:DEX_REPO) { $env:DEX_REPO } else { 'sans-script/dex-script' }
     $version = if ($env:DEX_SCRCPY_VERSION) { $env:DEX_SCRCPY_VERSION } else { '5.0.1' }
     $root = if ($env:DEX_HOME) { $env:DEX_HOME } else { Join-Path $env:LOCALAPPDATA 'dex' }
     $bin = Join-Path $root 'bin'
@@ -52,7 +52,7 @@ try {
         } finally { Remove-Item -LiteralPath $temp -Recurse -Force }
     }
     # Optional patched server: missing releases must not prevent installing the CLI.
-    $serverTag = if ($env:DEX_SERVER_TAG) { $env:DEX_SERVER_TAG } else { "server-v$version-dex1" }
+    $serverTag = if ($env:DEX_SERVER_TAG) { $env:DEX_SERVER_TAG } else { "server-v$version-dex2" }
     $serverBase = "https://github.com/$repo/releases/download/$serverTag"
     $serverDestination = Join-Path $scrcpy 'scrcpy-server-dex'
     $serverMarker = Join-Path $scrcpy 'SERVER_TAG'
@@ -78,6 +78,38 @@ try {
         } catch {
             Write-Warning "Patched scrcpy server ($serverTag) not available yet; dex uses the stock server (overlay display on One UI 8.5+/9)."
         } finally { if (Test-Path -LiteralPath $serverTemp) { Remove-Item -LiteralPath $serverTemp -Recurse -Force } }
+    }
+    # Optional patched client (x64 only): scrcpy.exe with the client/*.patch fixes (ABNT2 "/ ?" key on
+    # the UHID keyboard). Same DLLs as the official release; the original is kept as scrcpy.exe.orig.
+    $clientTag = if ($env:DEX_CLIENT_TAG) { $env:DEX_CLIENT_TAG } else { "client-v$version-dex1" }
+    $clientMarker = Join-Path $scrcpy 'CLIENT_TAG'
+    $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    if ($arch -ne 'AMD64') {
+        Write-Host 'Patched scrcpy client: x64 only, keeping the official one'
+    } elseif ((Test-Path -LiteralPath $clientMarker) -and ([string](Get-Content -LiteralPath $clientMarker -Raw)).Trim() -eq $clientTag) {
+        Write-Host "Patched scrcpy client ($clientTag) already installed"
+    } else {
+        $clientTemp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+        try {
+            New-Item -ItemType Directory -Path $clientTemp | Out-Null
+            $clientBase = "https://github.com/$repo/releases/download/$clientTag"
+            $clientFile = Join-Path $clientTemp 'scrcpy.exe'
+            $clientSum = Join-Path $clientTemp 'scrcpy.exe.sha256'
+            Invoke-WebRequest -UseBasicParsing "$clientBase/scrcpy.exe" -OutFile $clientFile
+            Invoke-WebRequest -UseBasicParsing "$clientBase/scrcpy.exe.sha256" -OutFile $clientSum
+            $clientExpected = (([string](Get-Content -LiteralPath $clientSum -Raw)).Trim() -split '\s+')[0]
+            if ($clientExpected -match '^[a-fA-F0-9]{64}$' -and (Get-FileHash -LiteralPath $clientFile -Algorithm SHA256).Hash -eq $clientExpected) {
+                $exe = Join-Path $scrcpy 'scrcpy.exe'
+                if (!(Test-Path -LiteralPath "$exe.orig")) { Copy-Item -LiteralPath $exe -Destination "$exe.orig" }
+                Move-Item -LiteralPath $clientFile -Destination $exe -Force
+                Set-Content -LiteralPath $clientMarker -Value $clientTag -Encoding ASCII
+                Write-Host "Installed the patched scrcpy client ($clientTag): ABNT2 / ? key on the physical keyboard"
+            } else {
+                Write-Warning 'Patched scrcpy client: SHA256 mismatch, keeping the official one.'
+            }
+        } catch {
+            Write-Warning "Patched scrcpy client ($clientTag) not available yet; keeping the official one."
+        } finally { if (Test-Path -LiteralPath $clientTemp) { Remove-Item -LiteralPath $clientTemp -Recurse -Force } }
     }
     foreach ($name in @('dex.ps1', 'dex.cmd')) {
         $target = Join-Path $bin $name

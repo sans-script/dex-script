@@ -13,7 +13,7 @@ Hard constraints
 - No package manager dependency (no apt, brew, winget). Use the official scrcpy release archives,
   which bundle `adb`.
 - All user-facing text in **English**. Short, friendly, actionable. Colors only when stdout is a TTY.
-- Repo slug lives in one variable: `DEX_REPO` (default `ErenKaynak/dex-script`, branch `main`).
+- Repo slug lives in one variable: `DEX_REPO` (default `sans-script/dex-script`, branch `main`).
   Raw base: `https://raw.githubusercontent.com/$DEX_REPO/main`.
 
 ## scrcpy
