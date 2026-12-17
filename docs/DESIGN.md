@@ -67,7 +67,7 @@ Commands
 | `dex connect [ip:port]` | connect over Wi-Fi (no arg → discover via mDNS, else last saved endpoint, else prompt) |
 | `dex wifi` | USB plugged → `adb tcpip 5555`, read phone Wi-Fi IP (`adb shell ip -f inet addr show wlan0`), connect, save endpoint; tell user to unplug (survives until phone reboot) |
 | `dex wake` | `adb shell input -d 0 keyevent KEYCODE_WAKEUP` (+ plain `KEYCODE_WAKEUP`); recovers a frozen DeX window after the phone dozed |
-| `dex keyboard` | open phone's Physical keyboard settings (`adb shell am start -a android.settings.HARD_KEYBOARD_SETTINGS`) and tell user to pick **Turkish Q** |
+| `dex keyboard` | open phone's Physical keyboard settings (`adb shell am start -a android.settings.HARD_KEYBOARD_SETTINGS`) and tell user to pick their layout (e.g. **Portuguese (Brazil)**) |
 | `dex doctor` | versions (scrcpy/adb), `adb devices -l`, phone model, Android SDK (`getprop ro.build.version.sdk`), One UI (`getprop ro.build.version.oneui`, e.g. 90000 → 9.0), warn if One UI < 8 (DeX on virtual display needs 8+), mouse mode, force-desktop setting, remembered phone |
 | `dex debug` | `dex code --debug`: phone logcat (`logcat -v threadtime *:D`) for the whole session into `<config dir>/debug-<timestamp>.log`, `dumpsys window displays` after the freeform fix and `dumpsys window windows` + `dumpsys activity activities` at exit into `.dumpsys`, and a `.filtered` file (`ShellDesktopMode|DesktopMode|wmshell|FATAL|AndroidRuntime|DexCaption|Caption`) for bug reports about window decorations |
 | `dex update` | re-run the installer from the raw URL (same one-liner) |
@@ -240,7 +240,7 @@ Common to all DeX profiles (never restrict resizing or multitasking):
   be dragged and their buttons did nothing. Cost of uhid: the PC pointer is captured while the
   window has focus (shortcut mod releases it, a click re-captures). Not yet verified on device.
 - `--mouse-bind=++++:bhsn`: right/middle click reach DeX (context menus in Office) instead of BACK/HOME.
-- `--keyboard=uhid`: physical keyboard, layout chosen on phone (Turkish Q) → `dex keyboard`.
+- `--keyboard=uhid`: physical keyboard, layout chosen on phone (e.g. Portuguese (Brazil)) → `dex keyboard`.
 - shortcut mod default: macOS `lsuper` (Cmd), Linux/Windows `lalt`. Never `ralt` (Turkish Q AltGr
   types @ # € etc.). Override with config `DEX_SHORTCUT_MOD`.
 - `--stay-awake` only when connected over USB (scrcpy ignores/complains otherwise).
@@ -284,7 +284,7 @@ Default window res = 80% of that, rounded down to multiples of 8.
   mouse mode by Android version, overlay display create/freeform/remove and fallback, force-desktop
   opt-in, debug log, remembered phone + mDNS preference + `connect <port>`, exit 2 without
   device). Runs in CI.
-- First run: if config has no `DEX_KEYBOARD_HINT_SHOWN`, print Turkish Q hint once and set it.
+- First run: if config has no `DEX_KEYBOARD_HINT_SHOWN`, print the keyboard layout hint once and set it.
 - Exit codes: 0 ok, 1 usage/runtime error, 2 no device.
 - Bash: `set -euo pipefail`, POSIX-ish bash 3.2 compatible (macOS ships bash 3.2: no associative
   arrays, no `${var,,}`, no `mapfile`). Pass shellcheck.
@@ -296,5 +296,5 @@ Default window res = 80% of that, rounded down to multiples of 8.
 1. Settings → About phone → Software information → tap **Build number** 7× (Developer options).
 2. Settings → Developer options → **USB debugging** ON (cable) and/or **Wireless debugging** ON (Wi-Fi).
 3. Connect: plug USB and accept "Allow USB debugging", or run `dex pair`.
-4. `dex keyboard` → set physical keyboard layout to **Turkish Q** (once).
+4. `dex keyboard` → set physical keyboard layout to yours, e.g. **Portuguese (Brazil)** (once).
 5. `dex` — menu: press 1. DeX opens in a window. Resize freely; F11 = fullscreen.

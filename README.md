@@ -48,7 +48,7 @@ locked-down school PCs that reset on reboot. Just re-run the one-liner, it takes
 1. **Settings → About phone → Software information** → tap **Build number** 7 times.
 2. **Settings → Developer options** → turn on **USB debugging** (cable) and/or **Wireless debugging** (Wi-Fi).
 3. Connect: plug in the USB cable and accept **Allow USB debugging**, or press `p` in the menu (`dex pair`).
-4. Press `k` (`dex keyboard`) and set the physical keyboard layout to **Turkish Q** (or yours).
+4. Press `k` (`dex keyboard`) and set the physical keyboard layout to yours, e.g. **Portuguese (Brazil)** for an ABNT2 keyboard.
 5. Press `1`. DeX opens in a window. Resize it freely; **F11** toggles fullscreen.
 
 ## Usage
@@ -77,7 +77,7 @@ the last profile):
   │  p  Pair      Wi-Fi pairing with a code (no cable)       │
   │  c  Connect   reconnect over Wi-Fi                       │
   │  w  Wi-Fi     USB plugged in -> switch to Wi-Fi          │
-  │  k  Keyboard  phone keyboard layout (Turkish Q)          │
+  │  k  Keyboard  phone keyboard layout (e.g. Portuguese BR) │
   │  s  Screen    phone panel while DeX runs: on / dim / off │
   │  f  Window    toggle window / fullscreen start           │
   │  r  Size      set window size and DPI                    │
@@ -172,7 +172,7 @@ no longer need to tap the phone to keep DeX alive.
 
 scrcpy shortcuts use **Left Alt** (Linux/Windows) or **Cmd** (macOS): `MOD+f` fullscreen,
 `MOD+q` quit, `MOD+v` paste PC clipboard, `MOD+o` turn phone screen off, `MOD+Shift+o` back on,
-`MOD+Shift+r` reset the video if it hangs. Right Alt (AltGr) is left alone so Turkish Q characters
+`MOD+Shift+r` reset the video if it hangs. Right Alt (AltGr) is left alone so AltGr characters (Turkish Q, ABNT2 and others)
 like `@ # € |` type normally. Copy/paste between PC and phone syncs automatically.
 
 ## Wi-Fi: pair once, then just connect
@@ -237,7 +237,7 @@ YouTube, local video files, Plex/Jellyfin and most non-DRM players work fine in 
 - **Lock screen inside the DeX window, dock shrunk to a few buttons**: unlock the phone. Samsung
   keeps DeX running behind the lock screen but blocks typing until you unlock.
 - **"unauthorized"**: unlock the phone and accept the *Allow USB debugging* prompt.
-- **Wrong characters when typing**: run `dex keyboard` → choose Turkish Q.
+- **Wrong characters when typing**: run `dex keyboard` → choose your layout (Portuguese (Brazil) for ABNT2).
 - **Laggy pointer or blurry picture over Wi-Fi**: with the real HID mouse (`uhid`) the pointer is
   drawn by the phone, so every mouse move goes PC → phone and comes back inside the video.
   Its lag is the Wi-Fi round trip plus encoding, and the picture uses half the USB bitrate

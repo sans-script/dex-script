@@ -40,7 +40,7 @@ Commands:
   dex connect [ip:port]  connect over Wi-Fi (no arg: auto-discover / remembered phone)
   dex wifi           switch a USB-connected phone to Wi-Fi
   dex wake           wake the phone / unfreeze a stuck DeX window
-  dex keyboard       open phone keyboard settings (pick Turkish Q)
+  dex keyboard       open phone keyboard settings (pick your layout, e.g. Portuguese (Brazil))
   dex doctor         show versions, devices and phone info
   dex debug          start DeX (code) and save a phone log for bug reports
   dex update         re-run the installer (latest scripts)
@@ -561,7 +561,7 @@ start() { # start PROFILE -> returns 0 ok, 1 error, 2 no device
   need_tools
   select_device "$MODE" || return 2
   if [ -z "$(cfg_get DEX_KEYBOARD_HINT_SHOWN)" ]; then
-    say "Tip: for the Turkish Q layout run 'dex keyboard' once (physical keyboard settings on the phone)."
+    say "Tip: run 'dex keyboard' once to pick your keyboard layout on the phone (e.g. Portuguese (Brazil) for ABNT2)."
     cfg_set DEX_KEYBOARD_HINT_SHOWN 1
   fi
 
@@ -835,7 +835,7 @@ cmd_keyboard() {
   if ! "$ADB" -s "$SERIAL" shell am start -a android.settings.HARD_KEYBOARD_SETTINGS >/dev/null; then
     err "Could not open the keyboard settings on the phone."; return 1
   fi
-  ok "Opened the keyboard settings on the phone. Pick Turkish Q as the layout."
+  ok "Opened the keyboard settings on the phone. Pick your layout there (e.g. Portuguese (Brazil) for ABNT2)."
 }
 
 one_ui_version() { # one_ui_version SERIAL -> "9.0" or ""
@@ -1021,7 +1021,7 @@ tui_frame() { # prints one full frame
   row_item p "Pair" "Wi-Fi pairing with a code (no cable)"
   row_item c "Connect" "reconnect over Wi-Fi"
   row_item w "Wi-Fi" "USB plugged in -> switch to Wi-Fi"
-  row_item k "Keyboard" "phone keyboard layout (Turkish Q)"
+  row_item k "Keyboard" "phone keyboard layout (e.g. Portuguese BR)"
   row_item s "Screen" "phone panel while DeX runs: on / dim / off"
   row_item f "Window" "toggle window / fullscreen start"
   row_item r "Size" "set window size and DPI"

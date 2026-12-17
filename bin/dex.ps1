@@ -90,7 +90,7 @@ Commands:
   dex connect [ip:port]  connect over Wi-Fi (no arg: auto-discover / remembered phone)
   dex wifi           switch a USB-connected phone to Wi-Fi
   dex wake           wake the phone / unfreeze a stuck DeX window
-  dex keyboard       open phone keyboard settings (pick Turkish Q)
+  dex keyboard       open phone keyboard settings (pick your layout, e.g. Portuguese (Brazil))
   dex doctor         show versions, devices and phone info
   dex debug          start DeX (code) and save a phone log for bug reports
   dex update         re-run the installer (latest scripts)
@@ -544,7 +544,7 @@ function Invoke-DexStart([string]$Kind) {
     $rc = Select-Device $script:opt.Mode
     if ($rc -ne 0) { return $rc }
     if (!(Get-Cfg 'DEX_KEYBOARD_HINT_SHOWN')) {
-        Write-Host "Tip: for the Turkish Q layout run 'dex keyboard' once (physical keyboard settings on the phone)."
+        Write-Host "Tip: run 'dex keyboard' once to pick your keyboard layout on the phone (e.g. Portuguese (Brazil) for ABNT2)."
         Save-ConfigValue 'DEX_KEYBOARD_HINT_SHOWN' '1'
     }
     $codec = 'h264'; $extraProfile = @()
@@ -754,7 +754,7 @@ function Invoke-Keyboard {
     $rc = Select-Device $script:opt.Mode
     if ($rc -ne 0) { return $rc }
     Invoke-Adb -Arguments @('-s', $script:serial, 'shell', 'am', 'start', '-a', 'android.settings.HARD_KEYBOARD_SETTINGS') | Out-Null
-    Write-Ok 'Opened the keyboard settings on the phone. Pick Turkish Q as the layout.'
+    Write-Ok 'Opened the keyboard settings on the phone. Pick your layout there (e.g. Portuguese (Brazil) for ABNT2).'
     return 0
 }
 function Invoke-Doctor {
@@ -993,7 +993,7 @@ function Show-Menu {
     Write-BoxItem 'p' 'Pair' 'Wi-Fi pairing with a code (no cable)'
     Write-BoxItem 'c' 'Connect' 'reconnect over Wi-Fi'
     Write-BoxItem 'w' 'Wi-Fi' 'USB plugged in -> switch to Wi-Fi'
-    Write-BoxItem 'k' 'Keyboard' 'phone keyboard layout (Turkish Q)'
+    Write-BoxItem 'k' 'Keyboard' 'phone keyboard layout (e.g. Portuguese BR)'
     Write-BoxItem 's' 'Screen' 'phone panel while DeX runs: on / dim / off'
     Write-BoxItem 'f' 'Window' 'toggle window / fullscreen start'
     Write-BoxItem 'r' 'Size' 'set window size and DPI'

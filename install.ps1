@@ -139,7 +139,7 @@ try {
     Write-Host '1. Settings > About phone > Software information > tap Build number 7 times.'
     Write-Host '2. Developer options > USB debugging ON (cable) and/or Wireless debugging ON (Wi-Fi).'
     Write-Host '3. Plug USB and accept "Allow USB debugging", or run: dex pair'
-    Write-Host '4. Run: dex keyboard > choose Turkish Q (once).'
+    Write-Host '4. Run: dex keyboard > choose your layout, e.g. Portuguese (Brazil) (once).'
     Write-Host '5. Run: dex. Resize freely; F11 = fullscreen.'
 } catch { throw "Galaxy DeX install failed: $($_.Exception.Message)" }
 }

@@ -192,7 +192,7 @@ EOF
   say "  1. Settings > About phone > Software information > tap Build number 7 times."
   say "  2. Settings > Developer options > USB debugging ON (cable) and/or Wireless debugging ON (Wi-Fi)."
   say "  3. Connect: plug in USB and accept \"Allow USB debugging\", or run: dex pair"
-  say "  4. Run: dex keyboard   (set the physical keyboard layout to Turkish Q, once)"
+  say "  4. Run: dex keyboard   (pick your keyboard layout, e.g. Portuguese (Brazil), once)"
   say "  5. Run: dex            (menu: press 1 for DeX; resize the window freely, F11 = fullscreen)"
   say "${c_dim}Needs One UI 8+ on the phone. Check with: dex doctor${c_off}"
 }
