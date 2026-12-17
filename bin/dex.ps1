@@ -297,10 +297,15 @@ function Select-Device([string]$Mode) {
 # One UI 8.5 / 9 (Android 16 QPR2+) no longer enables desktop windowing on app-created virtual
 # displays: DeX starts, but every app opens fullscreen. The per-display windowing mode can be
 # forced with a shell command (5 = WINDOWING_MODE_FREEFORM); One UI 8.0 does not need it.
+# With the patched server the display is already desktop-capable, but Android may pick fullscreen
+# for it (touch-first, e.g. with the sdk mouse), and forcing freeform made Recents / the desktops
+# view open full screen and then detach. Then the mode is reset to 0 (undefined): DeX decides.
+$script:windowingMode = '5'
 function Enable-Freeform([string]$DisplayId) {
-    Invoke-Adb -Arguments @('-s', $script:serial, 'shell', 'wm', 'set-display-windowing-mode', '-d', $DisplayId, '5') -NoThrow | Out-Null
+    Invoke-Adb -Arguments @('-s', $script:serial, 'shell', 'wm', 'set-display-windowing-mode', '-d', $DisplayId, $script:windowingMode) -NoThrow | Out-Null
     if ($script:adbExit -eq 0) {
-        Write-Ok "Desktop windowing enabled on DeX display $DisplayId (apps open as movable windows)."
+        if ($script:windowingMode -eq '5') { Write-Ok "Desktop windowing enabled on DeX display $DisplayId (apps open as movable windows)." }
+        else { Write-Ok "DeX display ${DisplayId}: windowing mode left to DeX (patched server)." }
     } else {
         Write-Host "Display ${DisplayId}: windowing-mode command not available (One UI 8.0?), freeform should already be on." -ForegroundColor DarkGray
     }
@@ -586,10 +591,11 @@ function Invoke-DexStart([string]$Kind) {
         $display = Get-WantedDisplay
     }
     # With the patched server the virtual display is already a desktop: DeX decides what opens as a
-    # window. Forcing freeform on top of it made full-screen system UI (Recents, the desktops view)
-    # open full screen and then detach into a window. Only force it when asked (DEX_FREEFORM=1).
+    # window, so its windowing mode is reset to undefined (0) instead of forced to freeform (5),
+    # which made Recents / the desktops view detach into a window. DEX_FREEFORM=1 forces 5.
+    $script:windowingMode = '5'
     if ($watch -and $script:serverMode -eq 'patched' -and $display -eq 'virtual' -and $freeform -ne '1') {
-        $watch = $false
+        $script:windowingMode = '0'
     }
     $scrcpyArgs = @('-s', $script:serial)
     if ($Kind -ne 'mirror') {
@@ -781,7 +787,7 @@ function Invoke-Doctor {
         } else {
             Write-Ok 'One UI 8+ detected.'
             if ($ui -eq '8.0') { Write-Host 'One UI 8.0: desktop windowing works out of the box.' }
-            else { Write-Host 'One UI 8.5+/9: dex forces desktop windowing on the DeX display at start (the fix for fullscreen-only apps).' }
+            else { Write-Host 'One UI 8.5+/9: dex sets the DeX display windowing mode at start (freeform with the stock server; left to DeX, mode 0, with the patched one).' }
         }
     } else {
         Write-Warn 'Could not read One UI version (not a Samsung phone, or One UI < 8?).'

@@ -265,10 +265,15 @@ phone_shell() { "$ADB" -s "$SERIAL" shell "$@" 2>/dev/null | tr -d '\r' || true;
 # virtual displays: DeX starts, but every app opens fullscreen and cannot be moved or
 # resized. The per-display windowing mode can be forced with a shell command
 # (5 = WINDOWING_MODE_FREEFORM). On One UI 8.0 the command does not exist and is not needed.
+# With the patched server the display is already desktop-capable, but Android may pick fullscreen
+# for it (touch-first, e.g. with the sdk mouse), and forcing freeform made Recents / the desktops
+# view open full screen and then detach. Then the mode is reset to 0 (undefined): DeX decides.
 enable_freeform() { # enable_freeform DISPLAY_ID
   [ "${FREEFORM:-1}" = 1 ] || return 0
-  if "$ADB" -s "$SERIAL" shell wm set-display-windowing-mode -d "$1" 5 >/dev/null 2>&1; then
-    ok "Desktop windowing enabled on DeX display $1 (apps open as movable windows)."
+  local mode="${WINDOWING_MODE:-5}"
+  if "$ADB" -s "$SERIAL" shell wm set-display-windowing-mode -d "$1" "$mode" >/dev/null 2>&1; then
+    if [ "$mode" = 5 ]; then ok "Desktop windowing enabled on DeX display $1 (apps open as movable windows)."
+    else ok "DeX display $1: windowing mode left to DeX (patched server)."; fi
   else
     say "${C_DIM}Display $1: windowing-mode command not available (One UI 8.0?), freeform should already be on.${C_OFF}"
   fi
@@ -606,10 +611,11 @@ start() { # start PROFILE -> returns 0 ok, 1 error, 2 no device
     display="$(want_display)"
   fi
   # With the patched server the virtual display is already a desktop: DeX decides what opens as a
-  # window. Forcing freeform on top of it made full-screen system UI (Recents, the desktops view)
-  # open full screen and then detach into a window. Only force it when asked (DEX_FREEFORM=1).
+  # window, so its windowing mode is reset to undefined (0) instead of forced to freeform (5),
+  # which made Recents / the desktops view detach into a window. DEX_FREEFORM=1 forces 5.
+  WINDOWING_MODE=5
   if [ "$FREEFORM" = 1 ] && [ "$SERVER_MODE" = patched ] && [ "$display" = virtual ] && [ "$freeform_asked" != 1 ]; then
-    FREEFORM=0
+    WINDOWING_MODE=0
   fi
 
   local args=(-s "$SERIAL")
@@ -870,7 +876,7 @@ cmd_doctor() {
       ok "One UI 8+ detected."
       case "$ui" in
         8.0) say "One UI 8.0: desktop windowing works out of the box." ;;
-        *) say "One UI 8.5+/9: dex forces desktop windowing on the DeX display at start (the fix for fullscreen-only apps)." ;;
+        *) say "One UI 8.5+/9: dex sets the DeX display windowing mode at start (freeform with the stock server; left to DeX, mode 0, with the patched one)." ;;
       esac
     fi
   else
