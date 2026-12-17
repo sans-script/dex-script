@@ -18,6 +18,7 @@ main() {
   fi
   say() { printf '%s\n' "$*"; }
   ok() { printf '%s✓%s %s\n' "$c_ok" "$c_off" "$*"; }
+  warn() { printf '%s! %s%s\n' "$c_err" "$*" "$c_off" >&2; } # optional step failed: keep going
   die() { printf '%s✗ %s%s\n' "$c_err" "$*" "$c_off" >&2; exit 1; }
 
   # --- platform -----------------------------------------------------------
