@@ -305,7 +305,10 @@ function Enable-Freeform([string]$DisplayId) {
     Invoke-Adb -Arguments @('-s', $script:serial, 'shell', 'wm', 'set-display-windowing-mode', '-d', $DisplayId, $script:windowingMode) -NoThrow | Out-Null
     if ($script:adbExit -eq 0) {
         if ($script:windowingMode -eq '5') { Write-Ok "Desktop windowing enabled on DeX display $DisplayId (apps open as movable windows)." }
-        else { Write-Ok "DeX display ${DisplayId}: windowing mode left to DeX (patched server)." }
+        else {
+            Write-Ok "DeX display ${DisplayId}: windowing mode left to DeX (patched server)."
+            Start-WindowingKeeper $DisplayId
+        }
     } else {
         Write-Host "Display ${DisplayId}: windowing-mode command not available (One UI 8.0?), freeform should already be on." -ForegroundColor DarkGray
     }
@@ -436,7 +439,25 @@ function Disable-MouseAcceleration {
     Invoke-Phone @('settings', 'put', 'system', 'mouse_pointer_acceleration_enabled', '0') | Out-Null
     Write-Host 'Phone mouse acceleration off while DeX runs (smooth pointer over Wi-Fi; DEX_MOUSE_ACCEL=1 keeps it).' -ForegroundColor DarkGray
 }
+# Samsung's DeX sets the display back to fullscreen a few seconds after it starts on it (and the
+# desktops view then detaches again), so while the session runs a small loop on the phone puts the
+# mode back to 0 whenever it changes. It ends with the adb connection (Invoke-PhoneRestore).
+$script:windowingKeeper = $null
+function Start-WindowingKeeper([string]$DisplayId) {
+    if ($DisplayId -notmatch '^\d+$') { return }
+    $loop = 'while true; do sleep 2; m=$(wm get-display-windowing-mode -d ID); case $m in *undefined*) ;; *) wm set-display-windowing-mode -d ID 0 ;; esac; done'.Replace('ID', $DisplayId)
+    try {
+        $script:windowingKeeper = Start-Process -FilePath $script:adb -ArgumentList "-s $($script:serial) shell `"$loop`"" -WindowStyle Hidden -PassThru
+    } catch { Write-Verbose "windowing keeper not started: $_" }
+}
+function Stop-WindowingKeeper {
+    if ($script:windowingKeeper -and !$script:windowingKeeper.HasExited) {
+        Stop-Process -Id $script:windowingKeeper.Id -Force -ErrorAction SilentlyContinue
+    }
+    $script:windowingKeeper = $null
+}
 function Invoke-PhoneRestore {
+    Stop-WindowingKeeper
     if ($script:savedBri -match '^\d+$') { Invoke-Phone @('settings', 'put', 'system', 'screen_brightness', $script:savedBri) | Out-Null }
     if ($script:savedBriMode -match '^\d+$') { Invoke-Phone @('settings', 'put', 'system', 'screen_brightness_mode', $script:savedBriMode) | Out-Null }
     if ($script:savedFf -eq 'null') { Invoke-Phone @('settings', 'delete', 'global', 'enable_freeform_support') | Out-Null }

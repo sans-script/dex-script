@@ -273,7 +273,7 @@ enable_freeform() { # enable_freeform DISPLAY_ID
   local mode="${WINDOWING_MODE:-5}"
   if "$ADB" -s "$SERIAL" shell wm set-display-windowing-mode -d "$1" "$mode" >/dev/null 2>&1; then
     if [ "$mode" = 5 ]; then ok "Desktop windowing enabled on DeX display $1 (apps open as movable windows)."
-    else ok "DeX display $1: windowing mode left to DeX (patched server)."; fi
+    else ok "DeX display $1: windowing mode left to DeX (patched server)."; windowing_keeper_start "$1"; fi
   else
     say "${C_DIM}Display $1: windowing-mode command not available (One UI 8.0?), freeform should already be on.${C_OFF}"
   fi
@@ -468,7 +468,24 @@ mouse_accel_restore() {
   SAVED_MOUSE_ACCEL=""
 }
 
-restore_phone() { dim_off; freeform_support_off; force_desktop_off; overlay_destroy; mouse_accel_restore; }
+# Samsung's DeX sets the display back to fullscreen a few seconds after it starts on it (and the
+# desktops view then detaches again), so while the session runs a small loop on the phone puts the
+# mode back to 0 whenever it changes. enable_freeform runs in the output reader's subshell, so the
+# pid goes through a file; restore_phone stops it.
+KEEPER_PID_FILE="${TMPDIR:-/tmp}/dex-windowing-keeper.$$"
+windowing_keeper_start() { # windowing_keeper_start DISPLAY_ID
+  case "$1" in ''|*[!0-9]*) return 0 ;; esac
+  # shellcheck disable=SC2016 # expanded by the phone's shell, not here
+  local loop='while true; do sleep 2; m=$(wm get-display-windowing-mode -d ID); case $m in *undefined*) ;; *) wm set-display-windowing-mode -d ID 0 ;; esac; done'
+  "$ADB" -s "$SERIAL" shell "${loop//ID/$1}" >/dev/null 2>&1 &
+  printf '%s\n' "$!" > "$KEEPER_PID_FILE"
+}
+windowing_keeper_stop() {
+  [ -f "$KEEPER_PID_FILE" ] || return 0
+  kill "$(cat "$KEEPER_PID_FILE")" 2>/dev/null || true
+  rm -f "$KEEPER_PID_FILE"
+}
+restore_phone() { windowing_keeper_stop; dim_off; freeform_support_off; force_desktop_off; overlay_destroy; mouse_accel_restore; }
 
 # --- screen size --------------------------------------------------------------------
 detect_screen() { # prints "WxH" or nothing
