@@ -12,6 +12,10 @@ gives desktop windows (title bars, drag, resize, minimize), so `dex` ships a pat
 fixes the display flags, and falls back to a system *overlay display* when the patched server is
 not available (see [How it works](#how-it-works)).
 
+## Android tablet app
+
+The independent DeX Here app is maintained in its own repository: [sans-script/DexHere](https://github.com/sans-script/DexHere).
+
 > **Fork of [ErenKaynak/dex-script](https://github.com/ErenKaynak/dex-script)**, tested on a
 > Galaxy Tab S10 Lite (One UI 9, Android 17) with a Brazilian ABNT2 keyboard. Changes:
 >
