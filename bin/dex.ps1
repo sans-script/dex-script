@@ -594,6 +594,43 @@ function Get-DefaultResolution([int]$Percent) {
     if ($Percent -ge 100) { return '1920x1080' }
     return '1600x900'
 }
+# The primary monitor's real pixel size. Screen.Bounds is scaled by the Windows display scale
+# (1920x1080 at 125% reads 1536x864) because PowerShell is not DPI aware; the current display
+# mode from EnumDisplaySettings is not.
+function Get-NativeResolution {
+    try {
+        if (-not ('DexDisplayMode' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class DexDisplayMode {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DEVMODE {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+        public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+        public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+        public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
+    public static string Current() {
+        DEVMODE m = new DEVMODE();
+        m.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        if (!EnumDisplaySettings(null, -1, ref m)) return "";
+        return m.dmPelsWidth + "x" + m.dmPelsHeight;
+    }
+}
+'@
+        }
+        $wh = [DexDisplayMode]::Current()
+        if ($wh -match '^(\d+)x(\d+)$' -and [int]$Matches[1] -ge 640 -and [int]$Matches[2] -ge 480) { return $wh }
+    } catch { Write-Verbose 'Native resolution unavailable.' }
+    return (Get-DefaultResolution 100)
+}
 # Runs scrcpy with its output streamed live and watched line by line; applies the freeform fix as
 # soon as the virtual display exists. Returns scrcpy's real exit code.
 function Invoke-Scrcpy([string[]]$ScrcpyArgs, [bool]$Watch) {
@@ -773,7 +810,7 @@ function Invoke-DexStart([string]$Kind) {
             Write-Host 'Starting a loopback Wireless DeX session on the phone...'
             # Sharp desktop: the monitor's full resolution (or --res / DEX_RES), with the profile
             # density scaled from 1080p so text keeps its size (--dpi / DEX_DPI sets it as is).
-            $script:wirelessSize = if ($resSet) { $resSet } else { Get-DefaultResolution 100 }
+            $script:wirelessSize = if ($resSet) { $resSet } else { Get-NativeResolution }
             $script:wirelessDensity = $dpiSet
             if (!$script:wirelessDensity) {
                 $wh = [int]($script:wirelessSize.Split('x')[1])
