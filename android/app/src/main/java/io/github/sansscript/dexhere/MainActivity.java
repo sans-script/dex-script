@@ -393,11 +393,15 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 runOnUiThread(() -> { logBlock("fail", getString(R.string.pair_failed_handshake)); pairButton.setEnabled(true); });
                 return;
             }
-        } catch (io.github.sansscript.dexhere.adb.AdbInvalidPairingCodeException e) {
-            runOnUiThread(() -> { logBlock("fail", getString(R.string.pair_bad_code)); pairButton.setEnabled(true); });
-            return;
         } catch (Exception e) {
-            runOnUiThread(() -> { logBlock("fail", getString(R.string.pair_error, e.toString())); pairButton.setEnabled(true); });
+            // AdbInvalidPairingCodeException isn't declared `throws` on the Kotlin side (Kotlin
+            // has no checked exceptions), so javac won't let a Java try-catch name it specifically
+            // here; an instanceof check gets the same "wrong code" message.
+            boolean badCode = e instanceof io.github.sansscript.dexhere.adb.AdbInvalidPairingCodeException;
+            runOnUiThread(() -> {
+                logBlock("fail", badCode ? getString(R.string.pair_bad_code) : getString(R.string.pair_error, e.toString()));
+                pairButton.setEnabled(true);
+            });
             return;
         }
         logBlock("ok", getString(R.string.pair_paired, host));
