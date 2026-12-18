@@ -133,23 +133,29 @@ Settings persist in `~/.config/dex/config` (Windows: `%APPDATA%\dex\config`), e.
 `DEX_SCREEN=dim`, `DEX_FULLSCREEN=1`, `DEX_DPI=150`, `DEX_RES=2560x1440`, `DEX_SHORTCUT_MOD=lalt`,
 `DEX_MOUSE=sdk`, `DEX_MOUSE_ACCEL=1`, `DEX_VIDEO_BUFFER=50`, `DEX_IME=local`, `DEX_DISPLAY=virtual`,
 `DEX_SERVER=stock`, `DEX_EXTRA_ARGS=...`. The menu keys
-`s`, `f`, `r`, `m`, `o` and `v` write these for you.
+`s`, `f` and `r` write the common ones for you; display, server and mouse are picked
+automatically (the menu shows them only when the config overrides them).
 
-### Windows on One UI 8.5 / 9: patched server or overlay display
+On Samsung, `r` sets the resolution of the DeX desktop itself (default: your monitor's real
+resolution) and its DPI (default: the profile density scaled from 1080p, so text keeps its size).
+
+### Fallback when the Wireless DeX does not start: patched server or overlay display
 
 Android 16 QPR2+ (the base of One UI 8.5/9) only runs desktop windowing, the thing that gives
 windows a title bar you can drag, resize buttons and minimize, on displays whose content mode can
 switch between "mirror" and "extend". The stock scrcpy server creates its virtual display as
 "always show system decorations", which excludes it: DeX starts on it and apps open as frameless
-freeform windows that cannot be moved. `dex` has two answers:
+freeform windows that cannot be moved. On Samsung the loopback Wireless DeX avoids all of this;
+when it cannot start, `dex` falls back to one of these (`--display` / `--server` or
+`DEX_DISPLAY` / `DEX_SERVER` pick them by hand):
 
-- **Patched server** (`v` → patched, default on Android 17+ when installed): a build of the
+- **Patched server** (`--server patched`, default on Android 17+ when installed): a build of the
   scrcpy 5.0.1 server with [upstream PR #7055](https://github.com/Genymobile/scrcpy/pull/7055)
   applied, which creates the virtual display with the right flag. You keep everything: the
   display resizes with the window, nothing shows on the phone. The installer downloads it from
   this repo's releases (built by CI from the official source plus the 2-hunk patch in
   [`server/`](server/)); `dex update` fetches it if it was missing.
-- **Overlay display** (`o` → overlay, default on One UI 8.5+ when the patched server is not
+- **Overlay display** (`--display overlay`, default on One UI 8.5+ when the patched server is not
   installed): a system overlay display (developer setting `overlay_display_devices`) at your
   window size, which DeX manages like a real external monitor, mirrored with `--display-id`. Side
   effects: Android draws a small preview of it on the phone screen (ignore it; `s` dims the
@@ -164,8 +170,8 @@ ignore them. So `dex` makes scrcpy create a **real HID mouse on the phone** (`--
 bind it to the DeX display: DeX sees exactly what it sees with a mouse plugged into a DeX dock.
 The price is that the DeX window *captures* the PC pointer while it has focus. **Press Alt**
 (Cmd on macOS) to give the pointer back to the PC, click the window to capture it again. If you
-prefer the old behaviour (pointer never captured, title bars may not drag), press `m` in the menu
-or use `--mouse sdk`. Android 14 and older phones fall back to `sdk` automatically.
+prefer the old behaviour (pointer never captured, title bars may not drag), use `--mouse sdk`
+(or `DEX_MOUSE=sdk`). Android 14 and older phones fall back to `sdk` automatically.
 
 ### Phone screen while DeX runs
 
@@ -231,8 +237,8 @@ YouTube, local video files, Plex/Jellyfin and most non-DRM players work fine in 
   shows up, run `dex doctor` and check the One UI version.
 - **Apps open as windows without any title bar (can't move, resize or minimize them)**: that is
   One UI 8.5/9 on the stock server's virtual display (WM Shell logs "desktop not supported" for
-  it). `dex doctor` must say `server: patched` or `display mode: overlay`; menu `v` / `o` set
-  them (`u` first if the patched server is missing). Keep the mouse mode `uhid` (`m`) so the
+  it). `dex doctor` must say `display mode: wireless`, `server: patched` or `display mode: overlay`
+  (`u` first if a file is missing). Keep the mouse mode `uhid` so the
   title bars get real mouse events. Still stuck? Press `l` (or
   `dex debug`), open an app, try to drag its title bar and press its buttons, close DeX, and open
   an issue with the `debug-*.log.filtered` and `.dumpsys` files from `~/.config/dex`
@@ -257,7 +263,7 @@ YouTube, local video files, Plex/Jellyfin and most non-DRM players work fine in 
   (bursts of delayed moves made the pointer jump far). What helps most after that: 5 GHz
   Wi-Fi close to the router, the phone and PC on the same network (no VPN), a smaller
   `--res 1600x900`, or the USB cable. To trade sharpness for bandwidth set e.g.
-  `DEX_EXTRA_ARGS=--video-bit-rate=12M`, or try `m` → `sdk`: the pointer is then drawn by the
+  `DEX_EXTRA_ARGS=--video-bit-rate=12M`, or try `--mouse sdk`: the pointer is then drawn by the
   PC and has no lag at all.
 - **The on-screen keyboard pops up for every text field**: `dex` hides it on the DeX screen
   (`--display-ime-policy=hide`); your PC keyboard keeps typing. Set `DEX_IME=local` to get it

@@ -1158,7 +1158,7 @@ function Show-Menu {
     if (!$screen) { $screen = 'on' }
     $mode = if ((Get-Cfg 'DEX_FULLSCREEN') -eq '1') { 'fullscreen' } else { 'window' }
     $res = Get-Cfg 'DEX_RES'
-    if (!$res) { $res = "$(Get-DefaultResolution 80) auto" }
+    if (!$res) { $res = 'monitor' }
     $dpi = Get-Cfg 'DEX_DPI'
     if (!$dpi) { $dpi = 'auto' }
     $last = Get-Cfg 'DEX_LAST_PROFILE'
@@ -1190,7 +1190,13 @@ function Show-Menu {
     if (!$display) { $display = 'auto' }
     $server = Get-Cfg 'DEX_SERVER'
     if (!$server) { $server = 'auto' }
-    Write-BoxKv 'Settings' "phone $screen $dot $mode $dot $display $dot server $server $dot mouse $mouse $dot $res @ $dpi"
+    # Display, server and mouse are automatic now (Wireless DeX on Samsung); only show them when the
+    # config still overrides them, so a stale override from an older dex is visible.
+    $extra = ''
+    if ($display -ne 'auto') { $extra += " $dot display $display" }
+    if ($server -ne 'auto') { $extra += " $dot server $server" }
+    if ($mouse -ne 'auto') { $extra += " $dot mouse $mouse" }
+    Write-BoxKv 'Settings' "phone $screen $dot $mode $dot $res @ $dpi$extra"
     Write-BoxLine $script:bx.ML $script:bx.MR
     Write-BoxItem '1' 'Code' 'crisp text: coding, T3, browser' $mark['code']
     Write-BoxItem '2' 'School' 'more room: Word / Excel side by side' $mark['school']
@@ -1203,10 +1209,7 @@ function Show-Menu {
     Write-BoxItem 'k' 'Keyboard' 'phone keyboard layout (e.g. Portuguese BR)'
     Write-BoxItem 's' 'Screen' 'phone panel while DeX runs: on / dim / off'
     Write-BoxItem 'f' 'Window' 'toggle window / fullscreen start'
-    Write-BoxItem 'r' 'Size' 'set window size and DPI'
-    Write-BoxItem 'm' 'Mouse' 'real HID mouse (uhid) / injected touch (sdk)'
-    Write-BoxItem 'o' 'Display' 'auto / overlay (One UI 9 windows) / virtual'
-    Write-BoxItem 'v' 'Server' 'auto / patched (dex build) / stock scrcpy'
+    Write-BoxItem 'r' 'Size' 'DeX resolution and DPI (default: monitor)'
     Write-BoxItem 'l' 'Log' 'start Code with a phone log for bug reports'
     Write-BoxItem 'd' 'Doctor' 'versions, devices, One UI check'
     Write-BoxItem 'x' 'Wake' 'unfreeze a stuck DeX window'
@@ -1279,49 +1282,6 @@ function Invoke-Menu {
                 try { $script:opt.Debug = $true; Invoke-MenuAction { Invoke-DexStart 'code' } }
                 finally { $script:opt.Debug = $previousDebug }
             }
-            'o' {
-                switch (Get-Cfg 'DEX_DISPLAY') {
-                    'overlay' {
-                        Save-ConfigValue 'DEX_DISPLAY' 'virtual'
-                        $script:tuiMsg = @('Display: scrcpy virtual display (resizes with the window; no title bars on One UI 8.5+/9).', 'Yellow')
-                    }
-                    'virtual' {
-                        Save-ConfigValue 'DEX_DISPLAY' ''
-                        $script:tuiMsg = @('Display: auto (loopback Wireless DeX on Samsung when installed, else overlay or virtual).', 'Green')
-                    }
-                    default {
-                        Save-ConfigValue 'DEX_DISPLAY' 'overlay'
-                        $script:tuiMsg = @('Display: overlay (real desktop windows; fixed size; preview on the phone screen).', 'Green')
-                    }
-                }
-            }
-            'v' {
-                switch (Get-Cfg 'DEX_SERVER') {
-                    'patched' {
-                        Save-ConfigValue 'DEX_SERVER' 'stock'
-                        $script:tuiMsg = @('Server: stock scrcpy server (virtual display has no title bars on One UI 8.5+/9; overlay mode works).', 'Yellow')
-                    }
-                    'stock' {
-                        Save-ConfigValue 'DEX_SERVER' ''
-                        $script:tuiMsg = @('Server: auto (patched when installed and Android 17+).', 'Green')
-                    }
-                    default {
-                        if (Test-Path -LiteralPath $script:serverPatched -PathType Leaf) {
-                            Save-ConfigValue 'DEX_SERVER' 'patched'
-                            $script:tuiMsg = @('Server: patched (desktop-capable virtual display: real windows, resizes with the window, no phone preview).', 'Green')
-                        } else { $script:tuiMsg = @('Patched server not installed yet: press u (update) first.', 'Red') }
-                    }
-                }
-            }
-            'm' {
-                if ((Get-Cfg 'DEX_MOUSE') -eq 'sdk') {
-                    Save-ConfigValue 'DEX_MOUSE' 'uhid'
-                    $script:tuiMsg = @('Mouse: real HID mouse on the DeX display (title bars drag like native DeX; Alt releases the pointer).', 'Green')
-                } else {
-                    Save-ConfigValue 'DEX_MOUSE' 'sdk'
-                    $script:tuiMsg = @('Mouse: injected touch-style clicks (pointer never captured; window title bars may not drag on One UI 8.5+).', 'Yellow')
-                }
-            }
             'p' { Invoke-MenuAction { Invoke-Pair } }
             'c' { Invoke-MenuAction { Invoke-ConnectCmd '' } }
             'w' { Invoke-MenuAction { Invoke-Wifi } }
@@ -1356,8 +1316,8 @@ function Invoke-Menu {
             }
             'r' {
                 Write-Host ''
-                $newRes = Read-Host '  Window size WxH (empty = auto, 80% of screen)'
-                $newDpi = Read-Host '  DPI (empty = profile default; 160 normal, 140 denser, 200 bigger)'
+                $newRes = Read-Host "  DeX resolution WxH (empty = your monitor's)"
+                $newDpi = Read-Host '  DPI (empty = automatic; lower = more room, higher = bigger text)'
                 Clear-Screen
                 if ($newRes -notmatch '^(\d+x\d+)?$') { $script:tuiMsg = @('Size must look like 1600x900.', 'Red') }
                 elseif ($newDpi -notmatch '^\d*$') { $script:tuiMsg = @('DPI must be a number.', 'Red') }

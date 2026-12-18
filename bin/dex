@@ -1137,7 +1137,7 @@ tui_frame() { # prints one full frame
   local dmode; dmode="$(cfg_get DEX_DISPLAY)"; [ -n "$dmode" ] || dmode="auto"
   local smode; smode="$(cfg_get DEX_SERVER)"; [ -n "$smode" ] || smode="auto"
   if [ "$(cfg_get DEX_FULLSCREEN)" = 1 ]; then fullscreen="fullscreen"; else fullscreen="window"; fi
-  res="$(cfg_get DEX_RES)"; [ -n "$res" ] || res="$(default_res 80) auto"
+  res="$(cfg_get DEX_RES)"; [ -n "$res" ] || res="monitor"
   dpi="$(cfg_get DEX_DPI)"; [ -n "$dpi" ] || dpi="auto"
   last="$(cfg_get DEX_LAST_PROFILE)"; case "$last" in code|school|movie|mirror) ;; *) last=code ;; esac
   cols="$(term_cols)"
@@ -1151,7 +1151,13 @@ tui_frame() { # prints one full frame
   printf '  %s%s%s %s%s%s%s%s%s %s%s%s\n' "$C_CYAN" "$V" "$C_OFF" "$C_B" "$(pad "Galaxy DeX on your PC" $((BOX_W-2-${#ver}-7)))" "$C_OFF" "$C_DIM" "scrcpy $ver" "$C_OFF" "$C_CYAN" "$V" "$C_OFF"
   hline "$ML" "$MR"
   row_kv "Phone" "$TUI_PHONE" "$TUI_PHONE_C" "$TUI_BATT"
-  row_kv "Settings" "phone $screen $DOT $fullscreen $DOT $dmode $DOT server $smode $DOT mouse $mouse $DOT $res @ $dpi"
+  # Display, server and mouse are automatic now (Wireless DeX on Samsung); only show them when the
+  # config still overrides them, so a stale override from an older dex is visible.
+  local extra=""
+  [ "$dmode" = auto ] || extra="$extra $DOT display $dmode"
+  [ "$smode" = auto ] || extra="$extra $DOT server $smode"
+  [ "$mouse" = auto ] || extra="$extra $DOT mouse $mouse"
+  row_kv "Settings" "phone $screen $DOT $fullscreen $DOT $res @ $dpi$extra"
   hline "$ML" "$MR"
   local m1="" m2="" m3="" m4=""
   case "$last" in code) m1="last " ;; school) m2="last " ;; movie) m3="last " ;; mirror) m4="last " ;; esac
@@ -1166,10 +1172,7 @@ tui_frame() { # prints one full frame
   row_item k "Keyboard" "phone keyboard layout (e.g. Portuguese BR)"
   row_item s "Screen" "phone panel while DeX runs: on / dim / off"
   row_item f "Window" "toggle window / fullscreen start"
-  row_item r "Size" "set window size and DPI"
-  row_item m "Mouse" "real HID mouse (uhid) / injected touch (sdk)"
-  row_item o "Display" "auto / overlay (One UI 9 windows) / virtual"
-  row_item v "Server" "auto / patched (dex build) / stock scrcpy"
+  row_item r "Size" "DeX resolution and DPI (default: monitor)"
   row_item d "Doctor" "versions, devices, One UI check"
   row_item x "Wake" "unfreeze a stuck DeX window"
   row_item l "Log" "start Code with a phone log for bug reports"
@@ -1225,23 +1228,6 @@ tui_menu() {
       d|D) tui_run cmd_doctor ;;
       x|X) tui_run cmd_wake ;;
       l|L) OPT_DEBUG=1; tui_run start code; OPT_DEBUG=0 ;;
-      o|O)
-        case "$(cfg_get DEX_DISPLAY)" in
-          overlay) cfg_set DEX_DISPLAY virtual; tui_msg "Display: scrcpy virtual display (resizes with the window; no title bars on One UI 8.5+/9)." "$C_WARN" ;;
-          virtual) cfg_set DEX_DISPLAY ""; tui_msg "Display: auto (loopback Wireless DeX on Samsung when installed, else overlay or virtual)." "$C_OK" ;;
-          *) cfg_set DEX_DISPLAY overlay; tui_msg "Display: overlay (real desktop windows; fixed size; preview on the phone screen)." "$C_OK" ;;
-        esac ;;
-      v|V)
-        case "$(cfg_get DEX_SERVER)" in
-          patched) cfg_set DEX_SERVER stock; tui_msg "Server: stock scrcpy server (virtual display has no title bars on One UI 8.5+/9; overlay mode works)." "$C_WARN" ;;
-          stock) cfg_set DEX_SERVER ""; tui_msg "Server: auto (patched when installed and Android 17+)." "$C_OK" ;;
-          *) if [ -f "$SERVER_PATCHED" ]; then cfg_set DEX_SERVER patched; tui_msg "Server: patched (desktop-capable virtual display: real windows, resizes with the window, no phone preview)." "$C_OK"; else tui_msg "Patched server not installed yet: press u (update) first." "$C_ERR"; fi ;;
-        esac ;;
-      m|M)
-        case "$(cfg_get DEX_MOUSE)" in
-          sdk) cfg_set DEX_MOUSE uhid; tui_msg "Mouse: real HID mouse on the DeX display (title bars drag like native DeX; Alt releases the pointer)." "$C_OK" ;;
-          *) cfg_set DEX_MOUSE sdk; tui_msg "Mouse: injected touch-style clicks (pointer never captured; window title bars may not drag on One UI 8.5+)." "$C_WARN" ;;
-        esac ;;
       u|U) cmd_update; return $? ;;
       h|H|'?') tui_run usage ;;
       s|S)
@@ -1255,8 +1241,8 @@ tui_menu() {
         else cfg_set DEX_FULLSCREEN 1; tui_msg "DeX starts fullscreen at your monitor's resolution, like a real DeX monitor." "$C_OK"; fi ;;
       r|R)
         local res dpi
-        read -r -p "  Window size WxH (empty = auto, 80% of screen): " res || true
-        read -r -p "  DPI (empty = profile default; 160 normal, 140 denser, 200 bigger): " dpi || true
+        read -r -p "  DeX resolution WxH (empty = your monitor's): " res || true
+        read -r -p "  DPI (empty = automatic; lower = more room, higher = bigger text): " dpi || true
         case "$res" in ""|[0-9]*x[0-9]*) ;; *) tui_msg "Size must look like 1600x900." "$C_ERR"; continue ;; esac
         case "$dpi" in ""|[0-9]*) ;; *) tui_msg "DPI must be a number." "$C_ERR"; continue ;; esac
         cfg_set DEX_RES "$res"; cfg_set DEX_DPI "$dpi"; tui_msg "Saved." "$C_OK"; printf '\033[2J' ;;

@@ -87,11 +87,12 @@ selection, loops until `q`:
 
 - header: `Galaxy DeX` + scrcpy version; status line with phone model, One UI version and
   transport (`via USB` / `via Wi-Fi`), or "no phone found", "UNAUTHORIZED", udev hint; settings
-  line (`phone on|dim|off`, `window|fullscreen`, `res @ dpi`).
+  line (`phone on|dim|off`, `window|fullscreen`, `res @ dpi`, plus `display` / `server` / `mouse`
+  only when the config overrides them; those have no menu key since the Wireless DeX made them
+  automatic).
 - `Enter`/`1` Code, `2` School, `3` Movie, `4` Mirror, `p` Pair, `c` Connect, `w` Wi-Fi, `k`
   Keyboard, `s` cycle `DEX_SCREEN` on → dim → off, `f` toggle `DEX_FULLSCREEN`, `r` prompt
-  `DEX_RES` / `DEX_DPI`, `m` toggle `DEX_MOUSE` uhid ↔ sdk, `o` cycle `DEX_DISPLAY` auto → overlay
-  → virtual, `v` cycle `DEX_SERVER` auto → patched → stock, `d` Doctor, `x` Wake, `l` Log (`dex debug`), `u` Update, `h` help, `q`/Esc quit.
+  `DEX_RES` / `DEX_DPI` (the Wireless DeX desktop's resolution and DPI), `d` Doctor, `x` Wake, `l` Log (`dex debug`), `u` Update, `h` help, `q`/Esc quit.
 - Phone line when nothing is connected but a phone is remembered: `not connected: <name> (last at
   <ip>) · c = connect`.
 - After an action: "Press any key to return to the menu". Errors (no device etc.) are shown in
