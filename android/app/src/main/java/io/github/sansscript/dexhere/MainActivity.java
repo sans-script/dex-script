@@ -51,15 +51,24 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private SurfaceView surfaceView;
     private TextView info;
     private ScrollView infoScroll;
+    private View homeLayout;
+    private View homeContent;
+    private View settingsContent;
+    private TextView statusText;
+    private TextView brandText;
+    private TextView accessStateText;
+    private android.widget.Button connectButton;
+    private TextView detailsButton;
+    private boolean showDetails;
     private SurfaceHolder holder;
     private int width;
     private int height;
-    private boolean started;
+    private volatile boolean started;
+    private volatile boolean startInProgress;
+    private volatile boolean startFailed;
 
-    // Boot-log style status screen: a monospace, dmesg-like scroll of timestamped lines instead of
-    // a single replaced message, so a stuck or failing start looks (and reads) like a Linux boot.
-    // The real start() is almost instant on a warm server, so we hold the log on screen for at
-    // least MIN_BOOT_MS to actually be readable instead of flashing by.
+    // Diagnostic log stays available behind "Detalhes"; the normal screen uses native DeviceDefault
+    // controls and keeps setup steps readable without exposing shell commands.
     private static final long MIN_BOOT_MS = 1800;
     private static final int COLOR_OK = Color.parseColor("#4CD964");
     private static final int COLOR_FAIL = Color.parseColor("#FF4D4D");
@@ -69,16 +78,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private String lastState = "";
     private Runnable pendingHide;
 
-    // Wireless pairing (no PC needed): a one-line shell prompt shown only while waiting for dexd,
-    // styled like the rest of this boot-log screen rather than buttons/fields, so it never breaks
-    // the terminal look. Typing "auto" drives PairingAccessibilityService (it reads the host:port
-    // and code off Settings' own pairing screen itself); typing "manual" asks for them the same
-    // way a Linux shell would, one prompt at a time. AutoPairWorker (shared with the service) does
-    // the actual pairing and shell session.
+    // Optional manual pairing fallback. The default path uses the single primary action and the
+    // scoped accessibility service to read Settings' pairing dialog.
     private LinearLayout pairingPanel;
     private TextView shellPrompt;
     private EditText shellInput;
-    private int pairStep; // 0 = choose auto/manual, 1 = awaiting host:port, 2 = awaiting code
+    private int pairStep; // 1 = awaiting host:port, 2 = awaiting code
     private String pendingHost;
     private int pendingPort;
 
@@ -91,26 +96,28 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
+        root.setBackgroundColor(themeColor(android.R.attr.colorBackground, Color.WHITE));
         surfaceView = new SurfaceView(this);
         surfaceView.getHolder().addCallback(this);
         surfaceView.setOnTouchListener(this::onSurfaceTouch);
         surfaceView.setFocusable(true);
         surfaceView.setFocusableInTouchMode(true);
+        surfaceView.setVisibility(View.GONE);
         root.addView(surfaceView, new FrameLayout.LayoutParams(-1, -1));
 
         info = new TextView(this);
         info.setTypeface(Typeface.MONOSPACE);
-        info.setTextColor(Color.parseColor("#F2F2F2"));
-        info.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        info.setTextColor(themeColor(android.R.attr.textColorSecondary, Color.GRAY));
+        info.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         info.setTextIsSelectable(true);
-        int pad = (int) (24 * getResources().getDisplayMetrics().density);
+        int pad = dp(16);
         info.setPadding(pad, pad, pad, pad);
         infoScroll = new ScrollView(this);
-        infoScroll.setBackgroundColor(Color.BLACK);
+        infoScroll.setBackgroundColor(themeColor(android.R.attr.colorBackground, Color.WHITE));
         infoScroll.addView(info);
-        root.addView(infoScroll, new FrameLayout.LayoutParams(-1, -1, Gravity.TOP));
-        root.addView(buildPairingPanel(), new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        infoScroll.setVisibility(View.GONE);
+        homeLayout = buildHome();
+        root.addView(homeLayout, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
 
         logBlock(null, "Classic DeX init\nstarting on " + Build.MODEL + " (API " + Build.VERSION.SDK_INT + ")");
@@ -144,14 +151,19 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     @Override
     protected void onResume() {
         super.onResume();
-        hideSystemBars();
-        requestFullscreenIfWindowed();
+        if (started) {
+            hideSystemBars();
+            requestFullscreenIfWindowed();
+        } else {
+            showSystemBars();
+            showPairingPanel();
+        }
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) hideSystemBars();
+        if (hasFocus && started) hideSystemBars();
     }
 
     /** With Samsung's own tablet DeX (desktop windowing) on, apps open as resizable windows: ask
@@ -171,6 +183,219 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             c.hide(WindowInsets.Type.systemBars());
             c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         }
+    }
+
+    private void showSystemBars() {
+        WindowInsetsController c = getWindow().getInsetsController();
+        if (c != null) c.show(WindowInsets.Type.systemBars());
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private int themeColor(int attr, int fallback) {
+        TypedValue value = new TypedValue();
+        if (!getTheme().resolveAttribute(attr, value, true)) return fallback;
+        if (value.type >= TypedValue.TYPE_FIRST_COLOR_INT && value.type <= TypedValue.TYPE_LAST_COLOR_INT) return value.data;
+        if (value.resourceId != 0) {
+            try { return getResources().getColor(value.resourceId, getTheme()); }
+            catch (RuntimeException ignored) { }
+        }
+        return fallback;
+    }
+
+    private TextView label(String value, float size, int color, boolean medium) {
+        TextView v = new TextView(this);
+        v.setText(value);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+        v.setTextColor(color);
+        if (medium) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return v;
+    }
+
+    private android.graphics.drawable.GradientDrawable rounded(int color, float radius) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        return d;
+    }
+
+    private View buildHome() {
+        int ink = themeColor(android.R.attr.textColorPrimary, Color.BLACK);
+        int muted = themeColor(android.R.attr.textColorSecondary, Color.DKGRAY);
+        int accent = themeColor(android.R.attr.colorAccent, Color.parseColor("#E8792B"));
+        boolean night = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
+        int cardColor = night ? Color.rgb(42, 42, 46) : Color.rgb(242, 242, 246);
+        int pad = dp(24);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(themeColor(android.R.attr.colorBackground, Color.WHITE));
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(pad, dp(28), pad, dp(28));
+        page.setGravity(Gravity.CENTER_HORIZONTAL);
+        scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
+
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(themeColor(android.R.attr.colorBackground, Color.WHITE));
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.setPadding(pad, dp(12), pad, dp(12));
+        brandText = label("DeX", 24, accent, false);
+        brandText.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        toolbar.addView(brandText, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView settings = label(getString(R.string.settings_title), 14, muted, true);
+        settings.setPadding(dp(12), dp(8), 0, dp(8));
+        settings.setOnClickListener(v -> {
+            boolean showSettings = settingsContent.getVisibility() != View.VISIBLE;
+            homeContent.setVisibility(showSettings ? View.GONE : View.VISIBLE);
+            settingsContent.setVisibility(showSettings ? View.VISIBLE : View.GONE);
+            settings.setText(showSettings ? getString(R.string.back) : getString(R.string.settings_title));
+        });
+        toolbar.addView(settings);
+        screen.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
+        homeContent = scroll;
+        screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        settingsContent = buildSettingsContent(muted, ink, cardColor);
+        settingsContent.setVisibility(View.GONE);
+        screen.addView(settingsContent, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        TextView product = label(getString(R.string.product_subtitle), 16, muted, false);
+        product.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams productLp = new LinearLayout.LayoutParams(-2, -2);
+        productLp.topMargin = dp(2);
+        page.addView(product, productLp);
+
+        statusText = label(getString(R.string.status_ready), 13, accent, true);
+        statusText.setPadding(0, dp(4), 0, dp(4));
+        statusText.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(-2, -2);
+        statusLp.topMargin = dp(24);
+        page.addView(statusText, statusLp);
+
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(dp(18), dp(10), dp(18), dp(10));
+        int contentWidth = Math.min(dp(760), getResources().getDisplayMetrics().widthPixels - 2 * pad);
+        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(contentWidth, -2);
+        heroLp.topMargin = dp(20);
+        heroLp.gravity = Gravity.CENTER_HORIZONTAL;
+        page.addView(hero, heroLp);
+
+        TextView heroTitle = label(getString(R.string.home_title), 30, ink, false);
+        heroTitle.setGravity(Gravity.CENTER);
+        hero.addView(heroTitle);
+        TextView body = label(getString(R.string.home_description), 15, muted, false);
+        body.setGravity(Gravity.CENTER);
+        body.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(-1, -2);
+        bodyLp.topMargin = dp(10);
+        hero.addView(body, bodyLp);
+
+        connectButton = new android.widget.Button(this);
+        connectButton.setAllCaps(false);
+        connectButton.setText(isPairingAccessibilityServiceEnabled()
+                ? getString(R.string.connect_start) : getString(R.string.setup_start));
+        connectButton.setOnClickListener(v -> onAutoPairCommand());
+        LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(Math.min(dp(380), contentWidth), -2);
+        buttonLp.topMargin = dp(22);
+        buttonLp.gravity = Gravity.CENTER_HORIZONTAL;
+        hero.addView(connectButton, buttonLp);
+
+        TextView setupTitle = label(getString(R.string.setup_title), 18, ink, true);
+        setupTitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams setupTitleLp = new LinearLayout.LayoutParams(-1, -2);
+        setupTitleLp.topMargin = dp(34);
+        page.addView(setupTitle, setupTitleLp);
+        TextView setupSteps = label(getString(R.string.setup_steps), 14, muted, false);
+        setupSteps.setGravity(Gravity.CENTER);
+        setupSteps.setLineSpacing(dp(5), 1f);
+        LinearLayout.LayoutParams stepsLp = new LinearLayout.LayoutParams(-1, -2);
+        stepsLp.topMargin = dp(10);
+        page.addView(setupSteps, stepsLp);
+
+        TextView manual = label(getString(R.string.manual_pair), 14, accent, true);
+        manual.setGravity(Gravity.CENTER);
+        manual.setPadding(0, dp(20), 0, dp(12));
+        manual.setOnClickListener(v -> {
+            pairingPanel.setVisibility(pairingPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            if (pairingPanel.getVisibility() == View.VISIBLE) {
+                pairStep = 1;
+                shellPrompt.setText(promptForStep(1));
+                shellInput.requestFocus();
+            }
+        });
+        page.addView(manual);
+        page.addView(buildPairingPanel());
+
+        return screen;
+    }
+
+    private View buildSettingsContent(int muted, int ink, int cardColor) {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(24), dp(26), dp(24), dp(24));
+        scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
+        body.addView(label(getString(R.string.settings_title), 28, ink, true));
+
+        LinearLayout access = new LinearLayout(this);
+        access.setOrientation(LinearLayout.VERTICAL);
+        access.setPadding(dp(18), dp(18), dp(18), dp(18));
+        access.setBackground(rounded(cardColor, 20));
+        LinearLayout.LayoutParams accessLp = new LinearLayout.LayoutParams(-1, -2);
+        accessLp.topMargin = dp(20);
+        body.addView(access, accessLp);
+        access.addView(label(getString(R.string.accessibility_title), 17, ink, true));
+        accessStateText = label(isPairingAccessibilityServiceEnabled()
+                ? getString(R.string.accessibility_on) : getString(R.string.accessibility_off), 14, muted, false);
+        LinearLayout.LayoutParams accessStateLp = new LinearLayout.LayoutParams(-1, -2);
+        accessStateLp.topMargin = dp(6);
+        access.addView(accessStateText, accessStateLp);
+        android.widget.Button accessButton = new android.widget.Button(this);
+        accessButton.setText(getString(R.string.accessibility_setup));
+        accessButton.setOnClickListener(v -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        LinearLayout.LayoutParams accessButtonLp = new LinearLayout.LayoutParams(-1, -2);
+        accessButtonLp.topMargin = dp(10);
+        access.addView(accessButton, accessButtonLp);
+
+        LinearLayout wireless = new LinearLayout(this);
+        wireless.setOrientation(LinearLayout.VERTICAL);
+        wireless.setPadding(dp(18), dp(18), dp(18), dp(18));
+        wireless.setBackground(rounded(cardColor, 20));
+        LinearLayout.LayoutParams wirelessLp = new LinearLayout.LayoutParams(-1, -2);
+        wirelessLp.topMargin = dp(12);
+        body.addView(wireless, wirelessLp);
+        wireless.addView(label(getString(R.string.wireless_title), 17, ink, true));
+        TextView wirelessDesc = label(getString(R.string.wireless_description), 14, muted, false);
+        LinearLayout.LayoutParams wirelessDescLp = new LinearLayout.LayoutParams(-1, -2);
+        wirelessDescLp.topMargin = dp(6);
+        wireless.addView(wirelessDesc, wirelessDescLp);
+        android.widget.Button wirelessButton = new android.widget.Button(this);
+        wirelessButton.setText(getString(R.string.open_developer_options));
+        wirelessButton.setOnClickListener(v -> startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)));
+        LinearLayout.LayoutParams wirelessButtonLp = new LinearLayout.LayoutParams(-1, -2);
+        wirelessButtonLp.topMargin = dp(10);
+        wireless.addView(wirelessButton, wirelessButtonLp);
+
+        TextView about = label(getString(R.string.about), 14, muted, false);
+        LinearLayout.LayoutParams aboutLp = new LinearLayout.LayoutParams(-1, -2);
+        aboutLp.topMargin = dp(22);
+        body.addView(about, aboutLp);
+        detailsButton = label(getString(R.string.technical_details), 14, muted, false);
+        detailsButton.setPadding(0, dp(22), 0, dp(10));
+        detailsButton.setOnClickListener(v -> {
+            showDetails = !showDetails;
+            infoScroll.setVisibility(showDetails ? View.VISIBLE : View.GONE);
+            detailsButton.setText(showDetails ? getString(R.string.hide_details) : getString(R.string.technical_details));
+        });
+        body.addView(detailsButton);
+        infoScroll.setVisibility(View.GONE);
+        body.addView(infoScroll, new LinearLayout.LayoutParams(-1, dp(260)));
+        return scroll;
     }
 
     @Override
@@ -202,6 +427,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             // before: dexd dropping mid-session is worth its own boot-log line.
             lastState = "";
             cancelPendingHide();
+        } else {
+            startFailed = false;
         }
         refresh();
     }
@@ -235,8 +462,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             logStateOnce("no_server", null, getString(R.string.no_server, apkPath()));
             return;
         }
+        if (startFailed || startInProgress) return;
         if (holder == null || width == 0) return;
         runOnUiThread(this::hidePairingPanel);
+        startInProgress = true;
+        runOnUiThread(() -> statusText.setText(getString(R.string.status_connecting)));
         final SurfaceHolder h = holder;
         final int w = width;
         final int hh = height;
@@ -250,18 +480,29 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 int id = s.start(h.getSurface(), w, hh, density);
                 if (id >= 0) {
                     started = true;
+                    startFailed = false;
                     logStateOnce("ready", "ok", "Classic DeX ready (display id=" + id + ")");
-                    runOnUiThread(() -> { postNotification(); scheduleHide(); });
+                    runOnUiThread(() -> {
+                        homeLayout.setVisibility(View.GONE);
+                        surfaceView.setVisibility(View.VISIBLE);
+                        hideSystemBars();
+                        postNotification();
+                        scheduleHide();
+                    });
                 } else {
+                    startFailed = true;
                     String log = s.log();
                     lastState = ""; // a fresh failure dump is always worth a new line
                     runOnUiThread(this::cancelPendingHide);
                     logBlock("fail", getString(R.string.start_failed, log));
                 }
             } catch (RemoteException e) {
+                startFailed = true;
                 lastState = "";
                 runOnUiThread(this::cancelPendingHide);
                 logBlock("fail", getString(R.string.start_failed, e.toString()));
+            } finally {
+                startInProgress = false;
             }
         });
     }
@@ -292,7 +533,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         }
         runOnUiThread(() -> {
             info.setText(bootLog);
-            infoScroll.setVisibility(View.VISIBLE);
+            if ("fail".equals(tag) && statusText != null) {
+                statusText.setText(getString(R.string.status_error));
+                statusText.setTextColor(COLOR_FAIL);
+            }
+            if (showDetails) infoScroll.setVisibility(View.VISIBLE);
             infoScroll.post(() -> infoScroll.fullScroll(View.FOCUS_DOWN));
         });
     }
@@ -307,29 +552,28 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private void hideInfo() {
         infoScroll.setVisibility(View.GONE);
         hidePairingPanel();
+        homeLayout.setVisibility(View.GONE);
+        surfaceView.setVisibility(View.VISIBLE);
         surfaceView.requestFocus();
     }
 
-    /** Builds (but doesn't show) the Wi-Fi pairing prompt; refresh() shows it only in no_server.
-     *  One line, styled exactly like the boot log above it (same monospace font and colors), no
-     *  buttons or extra fields: the user types "auto" or "manual" the way they'd answer a Linux
-     *  shell prompt, and (for manual) host:port then the code on the lines after that. */
+    /** Optional manual fallback, hidden until requested. */
     private LinearLayout buildPairingPanel() {
-        int pad = (int) (12 * getResources().getDisplayMetrics().density);
+        int ink = themeColor(android.R.attr.textColorPrimary, Color.BLACK);
+        int muted = themeColor(android.R.attr.textColorSecondary, Color.DKGRAY);
+        int pad = dp(18);
 
         shellPrompt = new TextView(this);
-        shellPrompt.setTypeface(Typeface.MONOSPACE);
-        shellPrompt.setTextColor(Color.parseColor("#F2F2F2"));
-        shellPrompt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        shellPrompt.setText(promptForStep(0));
+        shellPrompt.setTextColor(muted);
+        shellPrompt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        shellPrompt.setText(getString(R.string.manual_host));
 
         shellInput = new EditText(this);
-        shellInput.setTypeface(Typeface.MONOSPACE);
-        shellInput.setTextColor(Color.parseColor("#F2F2F2"));
-        shellInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        shellInput.setBackground(null);
-        shellInput.setPadding(0, 0, 0, 0);
+        shellInput.setTextColor(ink);
+        shellInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         shellInput.setSingleLine(true);
+        shellInput.setHintTextColor(muted);
+        shellInput.setHint(getString(R.string.manual_input_hint));
         shellInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         shellInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
         shellInput.setOnEditorActionListener((v, actionId, event) -> {
@@ -342,17 +586,25 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             return false;
         });
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(shellPrompt, new LinearLayout.LayoutParams(-2, -2));
-        row.addView(shellInput, new LinearLayout.LayoutParams(0, -2, 1f));
-
         pairingPanel = new LinearLayout(this);
         pairingPanel.setOrientation(LinearLayout.VERTICAL);
-        pairingPanel.setBackgroundColor(Color.BLACK);
+        boolean night = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
+        pairingPanel.setBackground(rounded(night ? Color.rgb(42, 42, 46) : Color.rgb(242, 242, 246), 22));
         pairingPanel.setPadding(pad, pad, pad, pad);
-        pairingPanel.addView(row);
+        TextView caption = label(getString(R.string.manual_pair_caption), 14, muted, false);
+        pairingPanel.addView(caption);
+        LinearLayout.LayoutParams promptLp = new LinearLayout.LayoutParams(-1, -2);
+        promptLp.topMargin = dp(12);
+        pairingPanel.addView(shellPrompt, promptLp);
+        LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(-1, -2);
+        inputLp.topMargin = dp(4);
+        pairingPanel.addView(shellInput, inputLp);
+        android.widget.Button next = new android.widget.Button(this);
+        next.setText(getString(R.string.continue_label));
+        next.setOnClickListener(v -> onShellLine(shellInput.getText().toString()));
+        LinearLayout.LayoutParams nextLp = new LinearLayout.LayoutParams(-1, -2);
+        nextLp.topMargin = dp(8);
+        pairingPanel.addView(next, nextLp);
         pairingPanel.setVisibility(View.GONE);
         return pairingPanel;
     }
@@ -361,38 +613,35 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         switch (step) {
             case 1: return "host:port> ";
             case 2: return "code> ";
-            default: return "pair [auto/manual]> ";
+            default: return getString(R.string.manual_host);
         }
     }
 
     private void showPairingPanel() {
-        pairingPanel.setVisibility(View.VISIBLE);
+        homeLayout.setVisibility(View.VISIBLE);
+        surfaceView.setVisibility(View.GONE);
+        if (accessStateText != null) {
+            accessStateText.setText(isPairingAccessibilityServiceEnabled()
+                    ? getString(R.string.accessibility_on) : getString(R.string.accessibility_off));
+        }
+        statusText.setText(startFailed ? getString(R.string.status_error) : getString(R.string.status_ready));
+        statusText.setTextColor(startFailed ? COLOR_FAIL
+                : themeColor(android.R.attr.colorAccent, Color.parseColor("#E8792B")));
+        connectButton.setText(isPairingAccessibilityServiceEnabled()
+                ? (startFailed ? getString(R.string.retry_start) : getString(R.string.connect_start))
+                : getString(R.string.setup_start));
     }
 
     private void hidePairingPanel() {
         pairingPanel.setVisibility(View.GONE);
     }
 
-    /** Handles one line the user typed at the pairing prompt, the way a shell reads stdin: echoes
-     *  it into the boot log first, then advances the tiny auto/manual/host:port/code state
-     *  machine the prompt label (shellPrompt) reflects. */
+    /** Handles the optional host:port then six-digit pairing-code fallback. */
     private void onShellLine(String raw) {
         String line = raw.trim();
         logBlock(null, shellPrompt.getText().toString() + line);
         shellInput.setText("");
         switch (pairStep) {
-            case 0: {
-                String cmd = line.toLowerCase(Locale.US);
-                if (cmd.isEmpty() || cmd.equals("auto")) {
-                    onAutoPairCommand();
-                } else if (cmd.equals("manual")) {
-                    pairStep = 1;
-                    shellPrompt.setText(promptForStep(1));
-                } else {
-                    logBlock("fail", "pair: unknown command '" + line + "', type auto or manual");
-                }
-                break;
-            }
             case 1: {
                 int idx = line.lastIndexOf(':');
                 int port = -1;
@@ -411,6 +660,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 pendingPort = port;
                 pairStep = 2;
                 shellPrompt.setText(promptForStep(2));
+                shellInput.setHint(getString(R.string.manual_code_hint));
+                shellInput.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
                 break;
             }
             case 2: {
@@ -420,14 +671,16 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 }
                 String host = pendingHost;
                 int port = pendingPort;
-                pairStep = 0;
-                shellPrompt.setText(promptForStep(0));
+                pairStep = 1;
+                shellPrompt.setText(promptForStep(1));
+                shellInput.setHint(getString(R.string.manual_input_hint));
+                shellInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
                 worker.execute(() -> AutoPairWorker.run(getApplicationContext(), host, port, line, this::logBlock));
                 break;
             }
             default:
-                pairStep = 0;
-                shellPrompt.setText(promptForStep(0));
+                pairStep = 1;
+                shellPrompt.setText(promptForStep(1));
         }
     }
 
@@ -442,11 +695,17 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
      *  just opens Developer options, since from there it's two taps Settings itself draws and
      *  PairingAccessibilityService reads on its own, with no further typing in this app. */
     private void onAutoPairCommand() {
+        if (ServerProvider.server() != null) {
+            startFailed = false;
+            started = false;
+            refresh();
+            return;
+        }
         if (!isPairingAccessibilityServiceEnabled()) {
-            logBlock(null, getString(R.string.pair_enable_accessibility, getString(R.string.accessibility_service_label)));
+            statusText.setText(getString(R.string.accessibility_required));
             startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
         } else {
-            logBlock(null, getString(R.string.pair_open_dev_options));
+            statusText.setText(getString(R.string.pair_opening));
             startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
         }
     }

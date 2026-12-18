@@ -1,6 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Classic DeX</string>
+    <string name="product_subtitle">Classic desktop for your Galaxy tablet</string>
+    <string name="settings_title">Settings</string>
+    <string name="back">Back</string>
+    <string name="status_ready">Ready to set up</string>
+    <string name="status_connecting">Starting Classic DeX…</string>
+    <string name="status_error">Classic DeX couldn’t start</string>
+    <string name="home_title">Bring the Classic DeX desktop back</string>
+    <string name="home_description">Use your tablet as a desktop workspace, with apps in resizable windows and the familiar DeX taskbar.</string>
+    <string name="connect_start">Connect and start DeX</string>
+    <string name="setup_start">Set up and start</string>
+    <string name="retry_start">Try again</string>
+    <string name="setup_title">Getting started</string>
+    <string name="setup_steps">The first time, allow DeX Here’s accessibility service. Then turn on Wireless debugging and choose “Pair device with pairing code”. DeX Here reads the temporary code and connects for you.</string>
+    <string name="accessibility_title">One tap pairing</string>
+    <string name="accessibility_on">Accessibility service is enabled.</string>
+    <string name="accessibility_off">Allow DeX Here to read Android’s pairing dialog so you do not have to type the code.</string>
+    <string name="accessibility_setup">Set up accessibility</string>
+    <string name="accessibility_required">Allow the DeX Here accessibility service to continue.</string>
+    <string name="wireless_title">Wireless debugging</string>
+    <string name="wireless_description">Turn it on before pairing. Android will show a temporary six digit code.</string>
+    <string name="open_developer_options">Open Developer options</string>
+    <string name="about">Classic DeX runs locally on this tablet. Pairing details stay on the device.</string>
+    <string name="manual_pair">Connect with a code</string>
+    <string name="manual_pair_caption">Enter the address and code shown by Android Wireless debugging.</string>
+    <string name="manual_host">IP address and port</string>
+    <string name="manual_input_hint">192.168.1.10:41235</string>
+    <string name="manual_code_hint">Six digit pairing code</string>
+    <string name="continue_label">Continue</string>
+    <string name="technical_details">Technical details</string>
+    <string name="hide_details">Hide details</string>
     <string name="channel">DeX session</string>
     <string name="running">DeX is running on this screen</string>
     <string name="stop">Stop DeX</string>

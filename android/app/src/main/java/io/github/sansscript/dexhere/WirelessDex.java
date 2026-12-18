@@ -61,10 +61,16 @@ final class WirelessDex {
     /** Starts the session; returns the DeX display id or -1. */
     int start() throws Exception {
         disconnect();
-        waitForPortFree();
+        // The Samsung display service opens this fixed RTSP port asynchronously. If a previous
+        // session has not released it yet, connectWifiDisplayWithConfig can crash system_server
+        // (android.display) on One UI 9. Do not ask Samsung to bind the occupied port again.
+        if (!waitForPortFree()) {
+            log.e("RTSP port " + RTSP_PORT + " is still occupied; skipping Wireless DeX retry");
+            return -1;
+        }
+        running.set(true);
         videoPort = drain();
         int audioPort = drain();
-        running.set(true);
 
         Class<?> builderClass = Class.forName("android.hardware.display.SemWifiDisplayConfig$Builder");
         Object builder = builderClass.getDeclaredConstructor().newInstance();
@@ -151,15 +157,16 @@ final class WirelessDex {
         }
     }
 
-    private void waitForPortFree() {
+    private boolean waitForPortFree() {
         long deadline = System.currentTimeMillis() + 5000;
         while (System.currentTimeMillis() < deadline) {
             try (ServerSocket ss = new ServerSocket(RTSP_PORT, 1, InetAddress.getByName("127.0.0.1"))) {
-                return;
+                return true;
             } catch (IOException e) {
-                try { Thread.sleep(100); } catch (InterruptedException ie) { return; }
+                try { Thread.sleep(100); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); return false; }
             }
         }
+        return false;
     }
 
     /** Opens a UDP port that swallows the RTP stream Samsung sends; returns the port. */

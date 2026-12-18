@@ -161,6 +161,12 @@ public final class DexServer extends IDexService.Stub {
         System.arraycopy(restarts, 0, next, 0, restarts.length);
         next[restarts.length] = now;
         restarts = next;
+        // Samsung can close the RTSP session while its display thread still owns port 7236.
+        // Retrying immediately used to race that listener and crash system_server on One UI 9.
+        // A short backoff gives Settings' display service time to tear the old session down;
+        // WirelessDex also refuses to request another session while the port remains busy.
+        try { Thread.sleep(Math.min(15_000L << recent, 60_000L)); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
         if (lastSurface == null || !lastSurface.isValid()) {
             log.w("Session ended; will restart when the app shows DeX again");
             return;

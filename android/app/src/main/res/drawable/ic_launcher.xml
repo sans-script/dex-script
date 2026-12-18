@@ -1,13 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One UI style squircle with a desktop-monitor glyph (original artwork, not the DeX logo). -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#E8792B"
-        android:pathData="M54,6C92,6 102,16 102,54C102,92 92,102 54,102C16,102 6,92 6,54C6,16 16,6 54,6Z" />
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M30,33h48a5,5 0 0 1 5,5v28a5,5 0 0 1 -5,5h-48a5,5 0 0 1 -5,-5v-28a5,5 0 0 1 5,-5zM31,39v26h46v-26z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M49,71h10v6h-10z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M41,77h26a2,2 0 0 1 0,4h-26a2,2 0 0 1 0,-4z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M35,58h38v4h-38z" />
-</vector>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/dexhere_mark"
+    android:gravity="fill" />

@@ -21,13 +21,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
-            android:screenOrientation="sensorLandscape">
-            <!-- No real aspect-ratio lock exists for freeform/desktop windowing, but a sane
-                 minimum keeps a stray windowed instance from being squeezed unusably thin; the
-                 activity itself asks to go full screen again whenever it ends up windowed. -->
-            <layout
-                android:minWidth="800dp"
-                android:minHeight="480dp" />
+            android:screenOrientation="unspecified">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
