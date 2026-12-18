@@ -102,6 +102,14 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     protected void onResume() {
         super.onResume();
         hideSystemBars();
+        // With Samsung's own tablet DeX (desktop windowing) on, apps open as windows: ask to fill
+        // the screen, like a native full-screen DeX.
+        if (android.os.Build.VERSION.SDK_INT >= 35 && isInMultiWindowMode()) {
+            try {
+                requestFullscreenMode(Activity.FULLSCREEN_MODE_REQUEST_ENTER, null);
+            } catch (RuntimeException ignored) {
+            }
+        }
     }
 
     @Override
@@ -167,12 +175,9 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         final int density = Math.round(getResources().getDisplayMetrics().densityDpi * 5f / 6f);
         worker.execute(() -> {
             try {
-                if (started && s.displayId() >= 0) {
-                    s.attachSurface(h.getSurface(), w, hh);
-                    runOnUiThread(this::hideInfo);
-                    return;
-                }
-                runOnUiThread(() -> showInfo(getString(R.string.starting)));
+                // start() is cheap when DeX already runs: it resizes the DeX display to this
+                // surface (so touch coordinates match one to one) and mirrors into it again.
+                if (!started) runOnUiThread(() -> showInfo(getString(R.string.starting)));
                 int id = s.start(h.getSurface(), w, hh, density);
                 if (id >= 0) {
                     started = true;
