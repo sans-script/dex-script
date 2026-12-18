@@ -1,10 +1,12 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
 }
 
 android {
     namespace 'io.github.sansscript.dexhere'
     compileSdk 35
+    ndkVersion '27.2.12479018'
 
     defaultConfig {
         applicationId 'io.github.sansscript.dexhere'
@@ -12,6 +14,25 @@ android {
         targetSdk 35
         versionCode 1
         versionName '0.1.0'
+
+        ndk {
+            // The tablet this app targets is arm64; keep the native pairing-crypto build to that
+            // one ABI instead of building (and shipping) three more nobody needs.
+            abiFilters 'arm64-v8a'
+        }
+
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=none'
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'src/main/jni/CMakeLists.txt'
+            version '3.22.1+'
+        }
     }
 
     // Committed on purpose: a fixed debug key lets every CI build install over the previous one.
@@ -38,11 +59,30 @@ android {
     buildFeatures {
         aidl true
         buildConfig true
+        prefab true
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+
+dependencies {
+    // Wireless-debugging pairing (no PC needed): SPAKE2 pairing crypto (prebuilt BoringSSL, no
+    // NDK build of our own) and its matching libc++, both adapted from Shizuku's own setup.
+    implementation 'io.github.vvb2060.ndk:boringssl:20250114'
+    implementation 'org.lsposed.libcxx:libcxx:27.0.12077973'
+
+    // The pairing handshake needs a self-signed TLS identity (X.509 cert over our adb RSA key).
+    implementation 'org.bouncycastle:bcpkix-jdk18on:1.80'
+
+    // Conscrypt's exportKeyingMaterial() (used to derive the pairing password) is a non-SDK
+    // (hidden) API on Android's own bundled Conscrypt; this lifts that restriction at startup.
+    implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.1'
 }
 
