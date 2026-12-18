@@ -25,8 +25,8 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
-
+      # The runner image already has the Android SDK (ANDROID_HOME) with accepted licenses; the
+      # Android Gradle plugin downloads the missing platform and build tools by itself.
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
