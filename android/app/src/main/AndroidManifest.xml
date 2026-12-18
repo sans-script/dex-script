@@ -40,5 +40,21 @@
             android:name=".ServerProvider"
             android:authorities="${applicationId}.server"
             android:exported="true" />
+
+        <!-- Reads the IP:port and code off Settings' own wireless-debugging pairing dialog so
+             MainActivity can pair and start dexd without anyone typing them in; see the service
+             class and pairing_accessibility_service.xml for exactly what it can and can't see. -->
+        <service
+            android:name=".PairingAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/pairing_accessibility_service" />
+        </service>
     </application>
 </manifest>

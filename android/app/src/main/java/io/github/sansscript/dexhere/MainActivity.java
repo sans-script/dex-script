@@ -17,7 +17,6 @@ import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
-import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -29,7 +28,6 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -52,6 +50,13 @@ import io.github.sansscript.dexhere.adb.PreferenceAdbKeyStore;
 public final class MainActivity extends Activity implements SurfaceHolder.Callback, ServerProvider.Listener {
     private static final String ACTION_STOP = DexServer.PACKAGE + ".STOP";
     private static final String CHANNEL = "dex";
+
+    // Fired by PairingAccessibilityService once it's read a host:port + code off Settings' own
+    // pairing dialog; carries everything doPair() needs, no manual entry involved.
+    static final String ACTION_AUTO_PAIR = DexServer.PACKAGE + ".AUTO_PAIR";
+    static final String EXTRA_HOST = "host";
+    static final String EXTRA_PORT = "port";
+    static final String EXTRA_CODE = "code";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private SurfaceView surfaceView;
@@ -77,11 +82,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     // Wireless pairing (no PC needed): a small panel shown only while waiting for dexd, so
     // someone without a computer can still get going straight from Settings' own pairing-code
-    // screen. Ported ADB client/crypto does the actual pairing and shell session (see adb/).
+    // screen. PairingAccessibilityService reads the host:port + code off that screen itself and
+    // fires ACTION_AUTO_PAIR; nothing is ever typed into this app. Ported ADB client/crypto does
+    // the actual pairing and shell session (see adb/).
     private LinearLayout pairingPanel;
-    private EditText pairHostInput;
-    private EditText pairCodeInput;
     private Button pairButton;
+    private volatile boolean pairing;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -131,13 +137,24 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
 
     private void handleIntent(Intent intent) {
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+        if (intent == null) return;
+        if (ACTION_STOP.equals(intent.getAction())) {
             IDexService s = ServerProvider.server();
             worker.execute(() -> {
                 try { if (s != null) s.exit(); } catch (RemoteException ignored) { }
             });
             getSystemService(NotificationManager.class).cancelAll();
             finishAndRemoveTask();
+            return;
+        }
+        if (ACTION_AUTO_PAIR.equals(intent.getAction())) {
+            String host = intent.getStringExtra(EXTRA_HOST);
+            int port = intent.getIntExtra(EXTRA_PORT, -1);
+            String code = intent.getStringExtra(EXTRA_CODE);
+            if (host != null && port > 0 && code != null && !pairing) {
+                pairing = true;
+                worker.execute(() -> doPair(host, port, code));
+            }
         }
     }
 
@@ -310,39 +327,21 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         surfaceView.requestFocus();
     }
 
-    /** Builds (but doesn't show) the Wi-Fi pairing panel; refresh() shows it only in no_server. */
+    /** Builds (but doesn't show) the Wi-Fi pairing panel; refresh() shows it only in no_server.
+     *  Just one button: nothing to type, PairingAccessibilityService reads the host:port and code
+     *  straight off Settings' own pairing screen and fires ACTION_AUTO_PAIR back at this activity. */
     private LinearLayout buildPairingPanel() {
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
 
-        pairHostInput = new EditText(this);
-        pairHostInput.setHint(getString(R.string.pair_host_hint));
-        pairHostInput.setSingleLine(true);
-        pairHostInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-
-        pairCodeInput = new EditText(this);
-        pairCodeInput.setHint(getString(R.string.pair_code_hint));
-        pairCodeInput.setSingleLine(true);
-        pairCodeInput.setInputType(InputType.TYPE_CLASS_NUMBER);
-
         pairButton = new Button(this);
-        pairButton.setText(getString(R.string.pair_button));
-        pairButton.setOnClickListener(v -> onPairClick());
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        fieldParams.rightMargin = pad / 2;
-        row.addView(pairHostInput, fieldParams);
-        LinearLayout.LayoutParams codeParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        codeParams.rightMargin = pad / 2;
-        row.addView(pairCodeInput, codeParams);
-        row.addView(pairButton, new LinearLayout.LayoutParams(-2, -2));
+        pairButton.setText(getString(R.string.pair_auto_button));
+        pairButton.setOnClickListener(v -> onAutoPairButtonClick());
 
         pairingPanel = new LinearLayout(this);
         pairingPanel.setOrientation(LinearLayout.VERTICAL);
         pairingPanel.setBackgroundColor(Color.BLACK);
         pairingPanel.setPadding(pad, pad, pad, pad);
-        pairingPanel.addView(row);
+        pairingPanel.addView(pairButton);
         pairingPanel.setVisibility(View.GONE);
         return pairingPanel;
     }
@@ -355,25 +354,24 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         pairingPanel.setVisibility(View.GONE);
     }
 
-    private void onPairClick() {
-        String hostPort = pairHostInput.getText().toString().trim();
-        String code = pairCodeInput.getText().toString().trim();
-        if (hostPort.isEmpty() || code.isEmpty()) {
-            logBlock("fail", getString(R.string.pair_bad_input));
-            return;
+    private boolean isPairingAccessibilityServiceEnabled() {
+        String expected = getPackageName() + "/" + PairingAccessibilityService.class.getName();
+        String enabled = android.provider.Settings.Secure.getString(getContentResolver(),
+                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        return enabled != null && enabled.contains(expected);
+    }
+
+    /** First tap (service not yet on) sends the user to turn it on; once it's on, every tap just
+     *  opens Developer options, since from there it's two taps Settings itself draws and this
+     *  service reads on its own. */
+    private void onAutoPairButtonClick() {
+        if (!isPairingAccessibilityServiceEnabled()) {
+            logBlock(null, getString(R.string.pair_enable_accessibility, getString(R.string.accessibility_service_label)));
+            startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } else {
+            logBlock(null, getString(R.string.pair_open_dev_options));
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
         }
-        int idx = hostPort.lastIndexOf(':');
-        String host = idx >= 0 ? hostPort.substring(0, idx) : hostPort;
-        int port;
-        try {
-            port = Integer.parseInt(idx >= 0 ? hostPort.substring(idx + 1) : "");
-        } catch (NumberFormatException e) {
-            logBlock("fail", getString(R.string.pair_bad_port, hostPort));
-            return;
-        }
-        pairButton.setEnabled(false);
-        final String finalHost = host;
-        worker.execute(() -> doPair(finalHost, port, code));
     }
 
     private AdbKey adbKey() {
@@ -386,11 +384,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         try {
             key = adbKey();
             boolean ok;
-            try (AdbPairingClient pairing = new AdbPairingClient(host, port, code, key)) {
-                ok = pairing.start();
+            try (AdbPairingClient pairingClient = new AdbPairingClient(host, port, code, key)) {
+                ok = pairingClient.start();
             }
             if (!ok) {
-                runOnUiThread(() -> { logBlock("fail", getString(R.string.pair_failed_handshake)); pairButton.setEnabled(true); });
+                logBlock("fail", getString(R.string.pair_failed_handshake));
+                pairing = false;
                 return;
             }
         } catch (Exception e) {
@@ -398,10 +397,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             // has no checked exceptions), so javac won't let a Java try-catch name it specifically
             // here; an instanceof check gets the same "wrong code" message.
             boolean badCode = e instanceof io.github.sansscript.dexhere.adb.AdbInvalidPairingCodeException;
-            runOnUiThread(() -> {
-                logBlock("fail", badCode ? getString(R.string.pair_bad_code) : getString(R.string.pair_error, e.toString()));
-                pairButton.setEnabled(true);
-            });
+            logBlock("fail", badCode ? getString(R.string.pair_bad_code) : getString(R.string.pair_error, e.toString()));
+            pairing = false;
             return;
         }
         logBlock("ok", getString(R.string.pair_paired, host));
@@ -432,7 +429,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         mdns.stop();
         int port = portHolder[0];
         if (port < 0) {
-            runOnUiThread(() -> { logBlock("fail", getString(R.string.pair_no_connect_port)); pairButton.setEnabled(true); });
+            logBlock("fail", getString(R.string.pair_no_connect_port));
+            pairing = false;
             return;
         }
         logBlock(null, getString(R.string.pair_connecting, host, port));
@@ -441,10 +439,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             String cmd = "CLASSPATH=" + apkPath()
                     + " nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&1 &";
             client.shellCommand(cmd, null);
-            runOnUiThread(() -> { logBlock("ok", getString(R.string.pair_started)); pairButton.setEnabled(true); });
+            logBlock("ok", getString(R.string.pair_started));
         } catch (Exception e) {
-            runOnUiThread(() -> { logBlock("fail", getString(R.string.pair_connect_error, e.toString())); pairButton.setEnabled(true); });
+            logBlock("fail", getString(R.string.pair_connect_error, e.toString()));
         }
+        pairing = false;
     }
 
     /** Hides the boot log only after it has been visible for at least MIN_BOOT_MS. */

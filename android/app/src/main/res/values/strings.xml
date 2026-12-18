@@ -5,13 +5,13 @@
     <string name="running">DeX is running on this screen</string>
     <string name="stop">Stop DeX</string>
     <string name="starting">starting dexd session...</string>
-    <string name="no_server">dexd: not running\nno PC? pair below over Wi-Fi (Settings &gt; Developer options &gt; Wireless debugging &gt; Pair device with pairing code)\nor start it from a PC with USB or wireless debugging:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\nwaiting for dexd to appear...</string>
+    <string name="no_server">dexd: not running\nno PC? tap below, then Wireless debugging &gt; Pair device with pairing code: pairing starts itself\nor start it from a PC with USB or wireless debugging:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\nwaiting for dexd to appear...</string>
     <string name="start_failed">dexd: start failed\n%1$s</string>
-    <string name="pair_host_hint">pairing IP:port, e.g. 192.168.1.5:41235</string>
-    <string name="pair_code_hint">6-digit pairing code</string>
-    <string name="pair_button">Pair over Wi-Fi</string>
-    <string name="pair_bad_input">pair: enter host:port and the 6-digit code</string>
-    <string name="pair_bad_port">pair: invalid port in %1$s</string>
+    <string name="pair_auto_button">Pair automatically over Wi-Fi</string>
+    <string name="pair_enable_accessibility">pair: turn on "%1$s" below, then come back and tap this again</string>
+    <string name="pair_open_dev_options">opening Developer options: go to Wireless debugging \u2192 Pair device with pairing code, nothing else to type</string>
+    <string name="accessibility_service_label">Classic DeX pairing</string>
+    <string name="accessibility_service_description">Reads the IP:port and 6-digit code off Settings\' own Wireless debugging pairing screen, so Classic DeX can pair and start itself without you typing them in. It only ever looks at that one Settings screen.</string>
     <string name="pair_pairing">pairing with %1$s:%2$d...</string>
     <string name="pair_failed_handshake">pair: handshake failed, check the code and try again</string>
     <string name="pair_bad_code">pair: wrong pairing code</string>

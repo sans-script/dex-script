@@ -4,13 +4,13 @@
     <string name="running">O DeX está rodando nesta tela</string>
     <string name="stop">Encerrar DeX</string>
     <string name="starting">iniciando sessão do dexd...</string>
-    <string name="no_server">dexd: não está rodando\nsem PC? pareie abaixo pelo Wi-Fi (Config &gt; Opções do desenvolvedor &gt; Depuração sem fio &gt; Parear dispositivo com código)\nou inicie pelo PC com depuração USB ou sem fio:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\naguardando o dexd aparecer...</string>
+    <string name="no_server">dexd: não está rodando\nsem PC? toque abaixo, depois Depuração sem fio &gt; Parear dispositivo com código: o pareamento começa sozinho\nou inicie pelo PC com depuração USB ou sem fio:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\naguardando o dexd aparecer...</string>
     <string name="start_failed">dexd: falha ao iniciar\n%1$s</string>
-    <string name="pair_host_hint">IP:porta do pareamento, ex: 192.168.1.5:41235</string>
-    <string name="pair_code_hint">código de pareamento de 6 dígitos</string>
-    <string name="pair_button">Parear pelo Wi-Fi</string>
-    <string name="pair_bad_input">pair: informe host:porta e o código de 6 dígitos</string>
-    <string name="pair_bad_port">pair: porta inválida em %1$s</string>
+    <string name="pair_auto_button">Parear automaticamente pelo Wi-Fi</string>
+    <string name="pair_enable_accessibility">pair: ative "%1$s" abaixo e depois volte e toque de novo aqui</string>
+    <string name="pair_open_dev_options">abrindo Opções do desenvolvedor: vá em Depuração sem fio \u2192 Parear dispositivo com código, não precisa digitar nada</string>
+    <string name="accessibility_service_label">Pareamento do Classic DeX</string>
+    <string name="accessibility_service_description">Lê o IP:porta e o código de 6 dígitos direto da tela de pareamento da Depuração sem fio do próprio Android, pra o Classic DeX parear e iniciar sozinho sem você digitar nada. Só olha essa tela específica do Config.</string>
     <string name="pair_pairing">pareando com %1$s:%2$d...</string>
     <string name="pair_failed_handshake">pair: handshake falhou, confira o código e tente de novo</string>
     <string name="pair_bad_code">pair: código de pareamento errado</string>
