@@ -90,6 +90,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // Android 15+ enforces edge-to-edge for modern targets. Setup/settings are normal app
+        // screens, so keep their content below the status bar and above navigation; only the
+        // actual DeX desktop switches to immersive mode once it starts.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(true);
+        }
         bootStartMs = SystemClock.elapsedRealtime();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getAttributes().layoutInDisplayCutoutMode =
