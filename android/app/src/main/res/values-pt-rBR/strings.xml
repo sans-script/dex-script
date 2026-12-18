@@ -3,7 +3,7 @@
     <string name="channel">Sessão do DeX</string>
     <string name="running">O DeX está rodando nesta tela</string>
     <string name="stop">Encerrar DeX</string>
-    <string name="starting">Iniciando o DeX…</string>
-    <string name="no_server">O servidor do Classic DeX não está rodando.\n\nPor enquanto, inicie pelo PC com depuração USB ou sem fio:\n\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\n\nDepois volte para esta tela.</string>
-    <string name="start_failed">O DeX não iniciou.\n\n%1$s</string>
+    <string name="starting">iniciando sessão do dexd...</string>
+    <string name="no_server">dexd: não está rodando\ninicie pelo PC com depuração USB ou sem fio:\n\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\n\naguardando o dexd aparecer...</string>
+    <string name="start_failed">dexd: falha ao iniciar\n%1$s</string>
 </resources>

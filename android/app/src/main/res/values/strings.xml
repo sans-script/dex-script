@@ -4,7 +4,7 @@
     <string name="channel">DeX session</string>
     <string name="running">DeX is running on this screen</string>
     <string name="stop">Stop DeX</string>
-    <string name="starting">Starting DeX…</string>
-    <string name="no_server">The Classic DeX server is not running.\n\nFor now, start it from a PC with USB or wireless debugging:\n\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\n\nThen come back to this screen.</string>
-    <string name="start_failed">DeX did not start.\n\n%1$s</string>
+    <string name="starting">starting dexd session...</string>
+    <string name="no_server">dexd: not running\nstart it from a PC with USB or wireless debugging:\n\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\n\nwaiting for dexd to appear...</string>
+    <string name="start_failed">dexd: start failed\n%1$s</string>
 </resources>
