@@ -148,6 +148,20 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     @Override
     protected void onDestroy() {
         ServerProvider.removeListener(this);
+        if (isFinishing()) {
+            // The app is really going away (explicit Stop, or swiped off Recents), not just
+            // backgrounded: disconnect the Wireless DeX session for good. Leaving it connected
+            // with nobody attached makes Samsung's own "Connected devices" screen think a display
+            // is still plugged in, and disconnecting it from there (instead of through us) crashed
+            // and rebooted the tablet once, since that session wasn't created through its normal
+            // Miracast flow.
+            IDexService s = ServerProvider.server();
+            if (s != null) {
+                new Thread(() -> {
+                    try { s.exit(); } catch (RemoteException ignored) { }
+                }).start();
+            }
+        }
         worker.shutdown();
         super.onDestroy();
     }
