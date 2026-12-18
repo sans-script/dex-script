@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'io.github.sansscript.dexhere'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.sansscript.dexhere'
+        minSdk 34
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    // Committed on purpose: a fixed debug key lets every CI build install over the previous one.
+    // It signs a personal sideloaded app, not a store release.
+    signingConfigs {
+        debug {
+            storeFile file('dexhere-debug.keystore')
+            storePassword 'android'
+            keyAlias 'dexhere'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    buildFeatures {
+        aidl true
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
