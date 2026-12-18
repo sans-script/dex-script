@@ -43,6 +43,11 @@ public final class DexServer extends IDexService.Stub {
     private Object inputManager;
     private Method injectMethod;
     private Method setDisplayIdMethod;
+    private Surface lastSurface;
+    private int lastWidth;
+    private int lastHeight;
+    private int lastDensity;
+    private long[] restarts = new long[0];
 
     public static void main(String[] args) {
         Looper.prepareMainLooper();
@@ -118,8 +123,15 @@ public final class DexServer extends IDexService.Stub {
     @Override
     public synchronized int start(Surface surface, int width, int height, int density) {
         try {
+            lastSurface = surface;
+            lastWidth = width;
+            lastHeight = height;
+            lastDensity = density;
             if (displayId < 0 || dex == null || dex.findDisplay() != displayId) {
-                if (dex == null) dex = new WirelessDex(log);
+                if (dex == null) {
+                    dex = new WirelessDex(log);
+                    dex.setOnClosed(() -> new Thread(this::restart, "DexHere-restart").start());
+                }
                 displayId = dex.start();
                 if (displayId < 0) return -1;
                 log.i("DeX display " + displayId);
@@ -132,6 +144,29 @@ public final class DexServer extends IDexService.Stub {
             log.e("start: " + t);
             return -1;
         }
+    }
+
+    /** Samsung ended the session (it happens now and then): bring DeX back on the same surface. */
+    private synchronized void restart() {
+        detachSurface();
+        displayId = -1;
+        long now = System.currentTimeMillis();
+        int recent = 0;
+        for (long t : restarts) if (now - t < 60_000) recent++;
+        if (recent >= 3) {
+            log.e("DeX session keeps ending; not restarting again");
+            return;
+        }
+        long[] next = new long[restarts.length + 1];
+        System.arraycopy(restarts, 0, next, 0, restarts.length);
+        next[restarts.length] = now;
+        restarts = next;
+        if (lastSurface == null || !lastSurface.isValid()) {
+            log.w("Session ended; will restart when the app shows DeX again");
+            return;
+        }
+        log.w("Session ended by Samsung; restarting");
+        start(lastSurface, lastWidth, lastHeight, lastDensity);
     }
 
     @Override
@@ -185,6 +220,7 @@ public final class DexServer extends IDexService.Stub {
 
     @Override
     public synchronized void stop() {
+        lastSurface = null;
         detachSurface();
         if (displayId >= 0) {
             shell("wm size reset -d " + displayId);

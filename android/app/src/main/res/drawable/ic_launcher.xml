@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- One UI style squircle with a desktop-monitor glyph (original artwork, not the DeX logo). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#1F2A44" android:pathData="M0,0h108v108h-108z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M28,34h52a4,4 0 0 1 4,4v30a4,4 0 0 1 -4,4h-52a4,4 0 0 1 -4,-4v-30a4,4 0 0 1 4,-4z" />
-    <path android:fillColor="#1F2A44" android:pathData="M30,40h48v24h-48z" />
-    <path android:fillColor="#4C8DFF" android:pathData="M30,60h48v4h-48z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M44,76h20v4h-20z" />
+    <path android:fillColor="#E8792B"
+        android:pathData="M54,6C92,6 102,16 102,54C102,92 92,102 54,102C16,102 6,92 6,54C6,16 16,6 54,6Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M30,33h48a5,5 0 0 1 5,5v28a5,5 0 0 1 -5,5h-48a5,5 0 0 1 -5,-5v-28a5,5 0 0 1 5,-5zM31,39v26h46v-26z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M49,71h10v6h-10z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M41,77h26a2,2 0 0 1 0,4h-26a2,2 0 0 1 0,-4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M35,58h38v4h-38z" />
 </vector>

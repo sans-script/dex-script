@@ -43,6 +43,12 @@ final class WirelessDex {
     private final CountDownLatch played = new CountDownLatch(1);
     private Socket rtsp;
     private int videoPort;
+    private volatile Runnable onClosed;
+
+    /** Called (on the RTSP thread) when Samsung ends the session by itself. */
+    void setOnClosed(Runnable r) {
+        onClosed = r;
+    }
 
     WirelessDex(Log log) throws Exception {
         this.log = log;
@@ -202,6 +208,7 @@ final class WirelessDex {
                     break;
                 }
                 if (first.trim().isEmpty()) continue;
+                log.i("RTSP < " + first);
                 String cseq = "1";
                 String sessionHeader = null;
                 int length = 0;
@@ -266,6 +273,10 @@ final class WirelessDex {
             }
         } catch (Exception e) {
             if (running.get()) log.e("RTSP: " + e);
+        }
+        if (running.getAndSet(false)) {
+            Runnable r = onClosed;
+            if (r != null) r.run();
         }
     }
 
