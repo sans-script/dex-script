@@ -39,6 +39,7 @@
     <string name="start_failed">dexd: start failed\n%1$s</string>
     <string name="pair_enable_accessibility">pair: turn on "%1$s" below, then type auto again</string>
     <string name="pair_open_dev_options">opening Developer options: go to Wireless debugging \u2192 Pair device with pairing code, nothing else to type</string>
+    <string name="pair_opening">Opening Developer options…</string>
     <string name="accessibility_service_label">Classic DeX pairing</string>
     <string name="accessibility_service_description">Reads the IP:port and 6-digit code off Settings\' own Wireless debugging pairing screen, so Classic DeX can pair and start itself without you typing them in. It only ever looks at that one Settings screen.</string>
     <string name="pair_pairing">pairing with %1$s:%2$d...</string>

@@ -38,6 +38,7 @@
     <string name="start_failed">dexd: falha ao iniciar\n%1$s</string>
     <string name="pair_enable_accessibility">pair: ative "%1$s" abaixo e depois digite auto de novo</string>
     <string name="pair_open_dev_options">abrindo Opções do desenvolvedor: vá em Depuração sem fio \u2192 Parear dispositivo com código, não precisa digitar nada</string>
+    <string name="pair_opening">Abrindo Opções do desenvolvedor…</string>
     <string name="accessibility_service_label">Pareamento do Classic DeX</string>
     <string name="accessibility_service_description">Lê o IP:porta e o código de 6 dígitos direto da tela de pareamento da Depuração sem fio do próprio Android, pra o Classic DeX parear e iniciar sozinho sem você digitar nada. Só olha essa tela específica do Config.</string>
     <string name="pair_pairing">pareando com %1$s:%2$d...</string>
