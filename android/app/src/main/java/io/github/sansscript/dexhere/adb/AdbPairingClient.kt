@@ -2,10 +2,13 @@
 // Changes from upstream: no androidx.annotation dependency, and the native lib load +
 // Companion.available() probe were dropped (DexHereApplication already loads libadb.so once
 // at process start, and nothing here needs the probe).
+// Also: com.android.org.conscrypt.Conscrypt is a hidden/non-SDK class, absent from the
+// compile-time android.jar stub regardless of compileSdk, so it can't be imported directly
+// (unlike Shizuku, which builds against AOSP's own stub jars). Called via reflection instead;
+// HiddenApiBypass (set up in DexHereApplication) is what makes the call succeed at runtime.
 package io.github.sansscript.dexhere.adb
 
 import android.util.Log
-import com.android.org.conscrypt.Conscrypt
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -13,6 +16,18 @@ import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.net.ssl.SSLSocket
+
+private fun exportKeyingMaterial(socket: SSLSocket, label: String, context: ByteArray?, length: Int): ByteArray {
+    val clazz = Class.forName("com.android.org.conscrypt.Conscrypt")
+    val method = clazz.getMethod(
+            "exportKeyingMaterial",
+            SSLSocket::class.java,
+            String::class.java,
+            ByteArray::class.java,
+            Int::class.javaPrimitiveType)
+    @Suppress("UNCHECKED_CAST")
+    return method.invoke(null, socket, label, context, length) as ByteArray
+}
 
 private const val TAG = "AdbPairClient"
 
@@ -214,7 +229,7 @@ class AdbPairingClient(private val host: String, private val port: Int, private 
         outputStream = DataOutputStream(sslSocket.outputStream)
 
         val pairCodeBytes = pairCode.toByteArray()
-        val keyMaterial = Conscrypt.exportKeyingMaterial(sslSocket, kExportedKeyLabel, null, kExportedKeySize)
+        val keyMaterial = exportKeyingMaterial(sslSocket, kExportedKeyLabel, null, kExportedKeySize)
         val passwordBytes = ByteArray(pairCode.length + keyMaterial.size)
         pairCodeBytes.copyInto(passwordBytes)
         keyMaterial.copyInto(passwordBytes, pairCodeBytes.size)
