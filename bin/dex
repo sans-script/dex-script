@@ -412,6 +412,8 @@ wireless_destroy() {
   fi
   kill "$WIRELESS_PID" 2>/dev/null || true
   phone_shell CLASSPATH="$WIRELESS_REMOTE" app_process / com.scrcpydex.server.Server disconnect >/dev/null
+  # Killing the local adb client does not stop the server on the phone; end it there too.
+  phone_shell pkill -f com.scrcpydex.server.Server >/dev/null 2>&1
   WIRELESS_PID=""; WIRELESS_ID=""
 }
 wireless_current_id() { # id of the live ScrcpyDeX display, or nothing

@@ -511,6 +511,8 @@ function Invoke-WirelessDestroy {
     }
     if (!$script:wirelessProc.HasExited) { Stop-Process -Id $script:wirelessProc.Id -Force -ErrorAction SilentlyContinue }
     Invoke-Phone @("CLASSPATH=$($script:wirelessRemote)", 'app_process', '/', 'com.scrcpydex.server.Server', 'disconnect') | Out-Null
+    # Killing the local adb client does not stop the server on the phone; end it there too.
+    Invoke-Phone @('pkill', '-f', 'com.scrcpydex.server.Server') | Out-Null
     $script:wirelessProc = $null; $script:wirelessId = ''
 }
 function Invoke-ForceDesktop {
