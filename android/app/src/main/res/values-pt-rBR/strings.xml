@@ -24,6 +24,9 @@
     <string name="about">O DeX clássico roda localmente neste tablet. Os dados de pareamento ficam no aparelho.</string>
     <string name="manual_pair">Conectar com um código</string>
     <string name="manual_pair_caption">Digite o endereço e o código exibidos pela Depuração sem fio do Android.</string>
+    <string name="manual_pair_progress">Dados de pareamento informados.</string>
+    <string name="pair_host_invalid">Digite o endereço no formato IP:porta, por exemplo 192.168.1.5:41235.</string>
+    <string name="pair_code_invalid">Digite o código de seis dígitos mostrado pelo Android.</string>
     <string name="manual_host">Endereço IP e porta</string>
     <string name="manual_input_hint">192.168.1.10:41235</string>
     <string name="manual_code_hint">Código de pareamento de seis dígitos</string>
@@ -33,22 +36,22 @@
     <string name="channel">Sessão do DeX</string>
     <string name="running">O DeX está rodando nesta tela</string>
     <string name="stop">Encerrar DeX</string>
-    <string name="starting">iniciando sessão do dexd...</string>
-    <string name="no_server">dexd: não está rodando\nsem PC? digite auto abaixo, depois Depuração sem fio &gt; Parear dispositivo com código: o pareamento começa sozinho\nou digite manual para informar host:porta e código você mesmo\nou inicie pelo PC com depuração USB ou sem fio:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\naguardando o dexd aparecer...</string>
-    <string name="start_failed">dexd: falha ao iniciar\n%1$s</string>
-    <string name="pair_enable_accessibility">pair: ative "%1$s" abaixo e depois digite auto de novo</string>
-    <string name="pair_open_dev_options">abrindo Opções do desenvolvedor: vá em Depuração sem fio \u2192 Parear dispositivo com código, não precisa digitar nada</string>
+    <string name="starting">Iniciando o DeX clássico…</string>
+    <string name="no_server">Aguardando o serviço do DeX. Inicie a configuração pela tela principal; o estado da conexão aparecerá aqui.</string>
+    <string name="start_failed">Não foi possível iniciar o DeX clássico.</string>
+    <string name="pair_enable_accessibility">Ative "%1$s" em Acessibilidade e tente novamente.</string>
+    <string name="pair_open_dev_options">Abrindo Opções do desenvolvedor. Acesse Depuração sem fio e toque em Parear dispositivo com código.</string>
     <string name="pair_opening">Abrindo Opções do desenvolvedor…</string>
     <string name="accessibility_service_label">Pareamento do Classic DeX</string>
     <string name="accessibility_service_description">Lê o IP:porta e o código de 6 dígitos direto da tela de pareamento da Depuração sem fio do próprio Android, pra o Classic DeX parear e iniciar sozinho sem você digitar nada. Só olha essa tela específica do Config.</string>
-    <string name="pair_pairing">pareando com %1$s:%2$d...</string>
-    <string name="pair_failed_handshake">pair: handshake falhou, confira o código e tente de novo</string>
-    <string name="pair_bad_code">pair: código de pareamento errado</string>
-    <string name="pair_error">pair: %1$s</string>
-    <string name="pair_paired">pareado com %1$s</string>
-    <string name="pair_discovering">procurando a porta da depuração sem fio (confira se ela ainda está ligada)...</string>
-    <string name="pair_no_connect_port">pair: pareou, mas não achou a porta da depuração sem fio, ela ainda está ligada?</string>
-    <string name="pair_connecting">conectando em %1$s:%2$d...</string>
-    <string name="pair_connect_error">connect: %1$s</string>
-    <string name="pair_started">dexd iniciado pelo Wi-Fi</string>
+    <string name="pair_pairing">Pareando com %1$s:%2$d…</string>
+    <string name="pair_failed_handshake">Não foi possível concluir o pareamento. Confira o código e tente novamente.</string>
+    <string name="pair_bad_code">O código de pareamento está incorreto.</string>
+    <string name="pair_error">Erro no pareamento: %1$s</string>
+    <string name="pair_paired">Pareado com %1$s</string>
+    <string name="pair_discovering">Procurando a conexão da depuração sem fio. Confira se ela continua ativada…</string>
+    <string name="pair_no_connect_port">Pareado, mas não foi possível encontrar a conexão da depuração sem fio. Ela ainda está ativada?</string>
+    <string name="pair_connecting">Conectando a %1$s:%2$d…</string>
+    <string name="pair_connect_error">Erro de conexão: %1$s</string>
+    <string name="pair_started">Serviço do DeX iniciado pelo Wi-Fi</string>
 </resources>

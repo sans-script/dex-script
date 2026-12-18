@@ -284,7 +284,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
         LinearLayout hero = new LinearLayout(this);
         hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setPadding(dp(18), dp(10), dp(18), dp(10));
+        hero.setPadding(dp(28), dp(24), dp(28), dp(24));
+        hero.setBackground(rounded(cardColor, 28));
         int contentWidth = Math.min(dp(760), getResources().getDisplayMetrics().widthPixels - 2 * pad);
         LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(contentWidth, -2);
         heroLp.topMargin = dp(20);
@@ -311,17 +312,24 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         buttonLp.gravity = Gravity.CENTER_HORIZONTAL;
         hero.addView(connectButton, buttonLp);
 
+        LinearLayout setupCard = new LinearLayout(this);
+        setupCard.setOrientation(LinearLayout.VERTICAL);
+        setupCard.setPadding(dp(24), dp(22), dp(24), dp(22));
+        setupCard.setBackground(rounded(cardColor, 28));
+        LinearLayout.LayoutParams setupCardLp = new LinearLayout.LayoutParams(contentWidth, -2);
+        setupCardLp.topMargin = dp(26);
+        setupCardLp.gravity = Gravity.CENTER_HORIZONTAL;
+        page.addView(setupCard, setupCardLp);
+
         TextView setupTitle = label(getString(R.string.setup_title), 18, ink, true);
         setupTitle.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams setupTitleLp = new LinearLayout.LayoutParams(-1, -2);
-        setupTitleLp.topMargin = dp(34);
-        page.addView(setupTitle, setupTitleLp);
+        setupCard.addView(setupTitle, new LinearLayout.LayoutParams(-1, -2));
         TextView setupSteps = label(getString(R.string.setup_steps), 14, muted, false);
         setupSteps.setGravity(Gravity.CENTER);
         setupSteps.setLineSpacing(dp(5), 1f);
         LinearLayout.LayoutParams stepsLp = new LinearLayout.LayoutParams(-1, -2);
         stepsLp.topMargin = dp(10);
-        page.addView(setupSteps, stepsLp);
+        setupCard.addView(setupSteps, stepsLp);
 
         TextView manual = label(getString(R.string.manual_pair), 14, accent, true);
         manual.setGravity(Gravity.CENTER);
@@ -351,7 +359,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         LinearLayout access = new LinearLayout(this);
         access.setOrientation(LinearLayout.VERTICAL);
         access.setPadding(dp(18), dp(18), dp(18), dp(18));
-        access.setBackground(rounded(cardColor, 20));
+        access.setBackground(rounded(cardColor, 26));
         LinearLayout.LayoutParams accessLp = new LinearLayout.LayoutParams(-1, -2);
         accessLp.topMargin = dp(20);
         body.addView(access, accessLp);
@@ -371,7 +379,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         LinearLayout wireless = new LinearLayout(this);
         wireless.setOrientation(LinearLayout.VERTICAL);
         wireless.setPadding(dp(18), dp(18), dp(18), dp(18));
-        wireless.setBackground(rounded(cardColor, 20));
+        wireless.setBackground(rounded(cardColor, 26));
         LinearLayout.LayoutParams wirelessLp = new LinearLayout.LayoutParams(-1, -2);
         wirelessLp.topMargin = dp(12);
         body.addView(wireless, wirelessLp);
@@ -465,7 +473,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         IDexService s = ServerProvider.server();
         if (s == null) {
             runOnUiThread(this::showPairingPanel);
-            logStateOnce("no_server", null, getString(R.string.no_server, apkPath()));
+            logStateOnce("no_server", null, getString(R.string.no_server));
             return;
         }
         if (startFailed || startInProgress) return;
@@ -500,21 +508,17 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                     String log = s.log();
                     lastState = ""; // a fresh failure dump is always worth a new line
                     runOnUiThread(this::cancelPendingHide);
-                    logBlock("fail", getString(R.string.start_failed, log));
+                    logBlock("fail", getString(R.string.start_failed) + "\n" + log);
                 }
             } catch (RemoteException e) {
                 startFailed = true;
                 lastState = "";
                 runOnUiThread(this::cancelPendingHide);
-                logBlock("fail", getString(R.string.start_failed, e.toString()));
+                logBlock("fail", getString(R.string.start_failed) + "\n" + e);
             } finally {
                 startInProgress = false;
             }
         });
-    }
-
-    private String apkPath() {
-        return getApplicationInfo().sourceDir;
     }
 
     /**
@@ -595,7 +599,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         pairingPanel = new LinearLayout(this);
         pairingPanel.setOrientation(LinearLayout.VERTICAL);
         boolean night = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
-        pairingPanel.setBackground(rounded(night ? Color.rgb(42, 42, 46) : Color.rgb(242, 242, 246), 22));
+        pairingPanel.setBackground(rounded(night ? Color.rgb(42, 42, 46) : Color.rgb(242, 242, 246), 26));
         pairingPanel.setPadding(pad, pad, pad, pad);
         TextView caption = label(getString(R.string.manual_pair_caption), 14, muted, false);
         pairingPanel.addView(caption);
@@ -645,7 +649,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     /** Handles the optional host:port then six-digit pairing-code fallback. */
     private void onShellLine(String raw) {
         String line = raw.trim();
-        logBlock(null, shellPrompt.getText().toString() + line);
+        // Never write the temporary pairing code into the optional diagnostics log.
+        logBlock(null, getString(R.string.manual_pair_progress));
         shellInput.setText("");
         switch (pairStep) {
             case 1: {
@@ -659,7 +664,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                     }
                 }
                 if (port <= 0) {
-                    logBlock("fail", "pair: expected host:port, e.g. 192.168.1.5:41235");
+                    logBlock("fail", getString(R.string.pair_host_invalid));
                     break;
                 }
                 pendingHost = line.substring(0, idx);
@@ -672,7 +677,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             }
             case 2: {
                 if (!line.matches("\\d{6}")) {
-                    logBlock("fail", "pair: code must be 6 digits");
+                    logBlock("fail", getString(R.string.pair_code_invalid));
                     break;
                 }
                 String host = pendingHost;

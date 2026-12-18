@@ -25,6 +25,9 @@
     <string name="about">Classic DeX runs locally on this tablet. Pairing details stay on the device.</string>
     <string name="manual_pair">Connect with a code</string>
     <string name="manual_pair_caption">Enter the address and code shown by Android Wireless debugging.</string>
+    <string name="manual_pair_progress">Pairing details entered.</string>
+    <string name="pair_host_invalid">Enter an address in the format IP:port, such as 192.168.1.5:41235.</string>
+    <string name="pair_code_invalid">Enter the six digit pairing code shown by Android.</string>
     <string name="manual_host">IP address and port</string>
     <string name="manual_input_hint">192.168.1.10:41235</string>
     <string name="manual_code_hint">Six digit pairing code</string>
@@ -34,22 +37,22 @@
     <string name="channel">DeX session</string>
     <string name="running">DeX is running on this screen</string>
     <string name="stop">Stop DeX</string>
-    <string name="starting">starting dexd session...</string>
-    <string name="no_server">dexd: not running\nno PC? type auto below, then Wireless debugging &gt; Pair device with pairing code: pairing starts itself\nor type manual to enter a host:port and code yourself\nor start it from a PC with USB or wireless debugging:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\nwaiting for dexd to appear...</string>
-    <string name="start_failed">dexd: start failed\n%1$s</string>
-    <string name="pair_enable_accessibility">pair: turn on "%1$s" below, then type auto again</string>
-    <string name="pair_open_dev_options">opening Developer options: go to Wireless debugging \u2192 Pair device with pairing code, nothing else to type</string>
+    <string name="starting">Starting Classic DeX…</string>
+    <string name="no_server">Waiting for the DeX service. Start setup from the main screen; connection status will appear here.</string>
+    <string name="start_failed">Classic DeX could not start.</string>
+    <string name="pair_enable_accessibility">Enable "%1$s" in Accessibility, then try again.</string>
+    <string name="pair_open_dev_options">Opening Developer options. Go to Wireless debugging and choose Pair device with pairing code.</string>
     <string name="pair_opening">Opening Developer options…</string>
     <string name="accessibility_service_label">Classic DeX pairing</string>
     <string name="accessibility_service_description">Reads the IP:port and 6-digit code off Settings\' own Wireless debugging pairing screen, so Classic DeX can pair and start itself without you typing them in. It only ever looks at that one Settings screen.</string>
-    <string name="pair_pairing">pairing with %1$s:%2$d...</string>
-    <string name="pair_failed_handshake">pair: handshake failed, check the code and try again</string>
-    <string name="pair_bad_code">pair: wrong pairing code</string>
-    <string name="pair_error">pair: %1$s</string>
-    <string name="pair_paired">paired with %1$s</string>
-    <string name="pair_discovering">looking for the wireless debugging port (make sure it\'s still on)...</string>
-    <string name="pair_no_connect_port">pair: paired, but could not find the wireless debugging port, is it still on?</string>
-    <string name="pair_connecting">connecting to %1$s:%2$d...</string>
-    <string name="pair_connect_error">connect: %1$s</string>
-    <string name="pair_started">dexd started over Wi-Fi</string>
+    <string name="pair_pairing">Pairing with %1$s:%2$d…</string>
+    <string name="pair_failed_handshake">Could not complete pairing. Check the code and try again.</string>
+    <string name="pair_bad_code">The pairing code is incorrect.</string>
+    <string name="pair_error">Pairing error: %1$s</string>
+    <string name="pair_paired">Paired with %1$s</string>
+    <string name="pair_discovering">Finding the wireless debugging connection. Make sure Wireless debugging is still on…</string>
+    <string name="pair_no_connect_port">Paired, but could not find the wireless debugging connection. Is it still on?</string>
+    <string name="pair_connecting">Connecting to %1$s:%2$d…</string>
+    <string name="pair_connect_error">Connection error: %1$s</string>
+    <string name="pair_started">DeX service started over Wi-Fi</string>
 </resources>
