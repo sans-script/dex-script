@@ -75,10 +75,11 @@ public final class PairingAccessibilityService extends AccessibilityService {
         int idx = hostPort.lastIndexOf(':');
         String host = hostPort.substring(0, idx);
         int port = Integer.parseInt(hostPort.substring(idx + 1));
+        final String pairCode = code;
         pairing = true;
         worker.execute(() -> {
             try {
-                AutoPairWorker.run(getApplicationContext(), host, port, code, toastLogger);
+                AutoPairWorker.run(getApplicationContext(), host, port, pairCode, toastLogger);
             } finally {
                 pairing = false;
             }
