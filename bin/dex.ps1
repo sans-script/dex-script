@@ -459,6 +459,7 @@ function Invoke-WirelessReattach {
         $id = $script:wirelessId
     }
     $script:wirelessId = $id
+    Invoke-WirelessResize
     return $true
 }
 function Test-Samsung { return ((Get-PhoneValue @('getprop', 'ro.product.manufacturer')) -match '^samsung$') }
@@ -493,8 +494,21 @@ function Invoke-WirelessCreate {
     Invoke-WirelessDestroy
     return $false
 }
+# Samsung builds the Wireless DeX display at 1920x1080 (the Miracast mode it negotiates). scrcpy
+# captures the display's logical size, not the Miracast stream, so a size/density override on it
+# gives a sharp desktop at the monitor's own resolution. Undone before the session ends.
+$script:wirelessSize = ''; $script:wirelessDensity = ''
+function Invoke-WirelessResize {
+    if (!$script:wirelessId -or !$script:wirelessSize) { return }
+    Invoke-Phone @('wm', 'size', $script:wirelessSize, '-d', $script:wirelessId) | Out-Null
+    if ($script:wirelessDensity) { Invoke-Phone @('wm', 'density', $script:wirelessDensity, '-d', $script:wirelessId) | Out-Null }
+}
 function Invoke-WirelessDestroy {
     if (!$script:wirelessProc) { return }
+    if ($script:wirelessId -and $script:wirelessSize) {
+        Invoke-Phone @('wm', 'size', 'reset', '-d', $script:wirelessId) | Out-Null
+        Invoke-Phone @('wm', 'density', 'reset', '-d', $script:wirelessId) | Out-Null
+    }
     if (!$script:wirelessProc.HasExited) { Stop-Process -Id $script:wirelessProc.Id -Force -ErrorAction SilentlyContinue }
     Invoke-Phone @("CLASSPATH=$($script:wirelessRemote)", 'app_process', '/', 'com.scrcpydex.server.Server', 'disconnect') | Out-Null
     $script:wirelessProc = $null; $script:wirelessId = ''
@@ -672,8 +686,11 @@ function Invoke-DexStart([string]$Kind) {
     $res = $script:opt.Res
     if (!$res) { $res = Get-Cfg 'DEX_RES' }
     if (!$res) { $res = if ($fullscreen -eq '1') { Get-DefaultResolution 100 } else { Get-DefaultResolution 80 } }
+    $resSet = $script:opt.Res
+    if (!$resSet) { $resSet = Get-Cfg 'DEX_RES' }
     $dpi = $script:opt.Dpi
     if (!$dpi) { $dpi = Get-Cfg 'DEX_DPI' }
+    $dpiSet = $dpi
     if (!$dpi) { $dpi = if ($Kind -eq 'school') { '140' } else { '160' } }
     $mod = Get-Cfg 'DEX_SHORTCUT_MOD'
     if (!$mod) { $mod = 'lalt' }
@@ -754,8 +771,17 @@ function Invoke-DexStart([string]$Kind) {
         if ($screen -eq 'dim') { Invoke-DimOn }
         if ($display -eq 'wireless') {
             Write-Host 'Starting a loopback Wireless DeX session on the phone...'
+            # Sharp desktop: the monitor's full resolution (or --res / DEX_RES), with the profile
+            # density scaled from 1080p so text keeps its size (--dpi / DEX_DPI sets it as is).
+            $script:wirelessSize = if ($resSet) { $resSet } else { Get-DefaultResolution 100 }
+            $script:wirelessDensity = $dpiSet
+            if (!$script:wirelessDensity) {
+                $wh = [int]($script:wirelessSize.Split('x')[1])
+                $script:wirelessDensity = [string][int][math]::Floor(([int]$dpi * $wh + 540) / 1080)
+            }
             if (Invoke-WirelessCreate) {
-                Write-Ok "Wireless DeX display $($script:wirelessId) ready: Samsung's own DeX, mouse and keyboard work as physical devices."
+                Invoke-WirelessResize
+                Write-Ok "Wireless DeX display $($script:wirelessId) ready at $($script:wirelessSize) ($($script:wirelessDensity) dpi): Samsung's own DeX, mouse and keyboard work as physical devices."
                 $scrcpyArgs = @($scrcpyArgs | ForEach-Object {
                     if ($_ -eq '--display-id=WIRELESS') { "--display-id=$($script:wirelessId)" } else { $_ }
                 })
