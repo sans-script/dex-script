@@ -14,6 +14,18 @@
     <string name="retry_start">Try again</string>
     <string name="setup_title">Getting started</string>
     <string name="setup_steps">The first time, allow DeX Here’s accessibility service. Then turn on Wireless debugging and choose “Pair device with pairing code”. DeX Here reads the temporary code and connects for you.</string>
+    <string name="setup_button_accessibility">Enable accessibility</string>
+    <string name="setup_button_wireless">Open Developer options</string>
+    <string name="setup_button_pair">Continue to wireless pairing</string>
+    <string name="setup_button_start">Start Classic DeX</string>
+    <string name="setup_status_accessibility">Step 1 of 2 · Enable accessibility</string>
+    <string name="setup_status_wireless">Step 2 of 2 · Turn on Wireless debugging</string>
+    <string name="setup_status_pair">Ready to pair</string>
+    <string name="setup_steps_accessibility">To use Classic DeX without a computer, first enable DeX Here under Accessibility. Then turn on Wireless debugging in Developer options.</string>
+    <string name="setup_steps_wireless">Accessibility is ready. In Developer options, turn on Wireless debugging, return here, and continue to pairing.</string>
+    <string name="setup_steps_pair">Wireless debugging is on. Continue to Developer options, open Wireless debugging, then tap Pair device with pairing code. Keep that dialog open. DeX Here reads the temporary code and connects automatically. No computer or code entry is needed.</string>
+    <string name="setup_steps_connected">The tablet has connected to its own DeX service. Starting the desktop…</string>
+    <string name="setup_steps_failed">Check that Wireless debugging is on, then try again. You can also connect with a pairing code below.</string>
     <string name="accessibility_title">One tap pairing</string>
     <string name="accessibility_on">Accessibility service is enabled.</string>
     <string name="accessibility_off">Allow DeX Here to read Android’s pairing dialog so you do not have to type the code.</string>
@@ -29,6 +41,7 @@
     <string name="pair_host_invalid">Enter an address in the format IP:port, such as 192.168.1.5:41235.</string>
     <string name="pair_code_invalid">Enter the six digit pairing code shown by Android.</string>
     <string name="manual_host">IP address and port</string>
+    <string name="manual_code_label">Pairing code</string>
     <string name="manual_input_hint">192.168.1.10:41235</string>
     <string name="manual_code_hint">Six digit pairing code</string>
     <string name="continue_label">Continue</string>

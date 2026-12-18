@@ -11,9 +11,10 @@ import io.github.sansscript.dexhere.adb.AdbPairingClient;
 import io.github.sansscript.dexhere.adb.PreferenceAdbKeyStore;
 
 /**
- * The actual pair-then-start-dexd flow (SPAKE2 handshake, mDNS connect-port discovery, the adb
- * shell command that launches DexServer), shared by MainActivity's manual shell prompt and
- * PairingAccessibilityService's automatic one. Takes a plain Context, never an Activity: live
+ * The pair-then-start flow (SPAKE2 handshake, mDNS connect-port discovery, and starting DexServer
+ * on this same tablet through its wireless-debugging service), shared by the manual code form and
+ * PairingAccessibilityService's automatic path. It does not use a PC. Takes a plain Context, never
+ * an Activity: live
  * testing confirmed that bringing MainActivity to the foreground while Settings' own "Pair device
  * with pairing code" dialog is still open kills that dialog's ephemeral pairing session right as
  * we try to use it (ECONNREFUSED), because covering/backgrounding it tears the session down. So
@@ -55,8 +56,8 @@ final class AutoPairWorker {
         connectAndStart(appContext, host, key, log);
     }
 
-    /** After pairing, finds the (separate) wireless-debugging connect port via mDNS and runs the
-     *  same dexd start command the PC flow uses, over our own in-process adb shell session. */
+    /** After pairing, finds the wireless-debugging connect port via mDNS and starts DexServer on
+     *  the tablet through an authenticated ADB connection back to itself. */
     private static void connectAndStart(Context appContext, String host, AdbKey key, Logger log) {
         log.log(null, appContext.getString(R.string.pair_discovering));
         final Object lock = new Object();

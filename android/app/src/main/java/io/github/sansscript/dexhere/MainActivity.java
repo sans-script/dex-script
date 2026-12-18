@@ -55,6 +55,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private View homeContent;
     private View settingsContent;
     private TextView statusText;
+    private TextView setupStepsText;
     private TextView brandText;
     private TextView accessStateText;
     private android.widget.Button connectButton;
@@ -81,8 +82,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     // Optional manual pairing fallback. The default path uses the single primary action and the
     // scoped accessibility service to read Settings' pairing dialog.
     private LinearLayout pairingPanel;
-    private TextView shellPrompt;
-    private EditText shellInput;
+    private TextView pairingPrompt;
+    private EditText pairingInput;
     private int pairStep; // 1 = awaiting host:port, 2 = awaiting code
     private String pendingHost;
     private int pendingPort;
@@ -224,6 +225,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
         d.setColor(color);
         d.setCornerRadius(dp(radius));
+        boolean night = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
+        d.setStroke(dp(1), night ? Color.rgb(67, 67, 75) : Color.rgb(207, 209, 216));
         return d;
     }
 
@@ -232,7 +235,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         int muted = themeColor(android.R.attr.textColorSecondary, Color.DKGRAY);
         int accent = themeColor(android.R.attr.colorAccent, Color.parseColor("#E8792B"));
         boolean night = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
-        int cardColor = night ? Color.rgb(42, 42, 46) : Color.rgb(242, 242, 246);
+        int cardColor = night ? Color.rgb(45, 45, 52) : Color.rgb(229, 230, 235);
         int pad = dp(24);
 
         ScrollView scroll = new ScrollView(this);
@@ -304,8 +307,6 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
         connectButton = new android.widget.Button(this);
         connectButton.setAllCaps(false);
-        connectButton.setText(isPairingAccessibilityServiceEnabled()
-                ? getString(R.string.connect_start) : getString(R.string.setup_start));
         connectButton.setOnClickListener(v -> onAutoPairCommand());
         LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(Math.min(dp(380), contentWidth), -2);
         buttonLp.topMargin = dp(22);
@@ -324,12 +325,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         TextView setupTitle = label(getString(R.string.setup_title), 18, ink, true);
         setupTitle.setGravity(Gravity.CENTER);
         setupCard.addView(setupTitle, new LinearLayout.LayoutParams(-1, -2));
-        TextView setupSteps = label(getString(R.string.setup_steps), 14, muted, false);
-        setupSteps.setGravity(Gravity.CENTER);
-        setupSteps.setLineSpacing(dp(5), 1f);
+        setupStepsText = label(getString(R.string.setup_steps), 14, muted, false);
+        setupStepsText.setGravity(Gravity.CENTER);
+        setupStepsText.setLineSpacing(dp(5), 1f);
         LinearLayout.LayoutParams stepsLp = new LinearLayout.LayoutParams(-1, -2);
         stepsLp.topMargin = dp(10);
-        setupCard.addView(setupSteps, stepsLp);
+        setupCard.addView(setupStepsText, stepsLp);
 
         TextView manual = label(getString(R.string.manual_pair), 14, accent, true);
         manual.setGravity(Gravity.CENTER);
@@ -338,13 +339,13 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             pairingPanel.setVisibility(pairingPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
             if (pairingPanel.getVisibility() == View.VISIBLE) {
                 pairStep = 1;
-                shellPrompt.setText(promptForStep(1));
-                shellInput.requestFocus();
+                pairingPrompt.setText(promptForStep(1));
             }
         });
         page.addView(manual);
         page.addView(buildPairingPanel());
 
+        updateSetupState();
         return screen;
     }
 
@@ -573,24 +574,24 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         int muted = themeColor(android.R.attr.textColorSecondary, Color.DKGRAY);
         int pad = dp(18);
 
-        shellPrompt = new TextView(this);
-        shellPrompt.setTextColor(muted);
-        shellPrompt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        shellPrompt.setText(getString(R.string.manual_host));
+        pairingPrompt = new TextView(this);
+        pairingPrompt.setTextColor(muted);
+        pairingPrompt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        pairingPrompt.setText(getString(R.string.manual_host));
 
-        shellInput = new EditText(this);
-        shellInput.setTextColor(ink);
-        shellInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        shellInput.setSingleLine(true);
-        shellInput.setHintTextColor(muted);
-        shellInput.setHint(getString(R.string.manual_input_hint));
-        shellInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        shellInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        shellInput.setOnEditorActionListener((v, actionId, event) -> {
+        pairingInput = new EditText(this);
+        pairingInput.setTextColor(ink);
+        pairingInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        pairingInput.setSingleLine(true);
+        pairingInput.setHintTextColor(muted);
+        pairingInput.setHint(getString(R.string.manual_input_hint));
+        pairingInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        pairingInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        pairingInput.setOnEditorActionListener((v, actionId, event) -> {
             boolean enterKey = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
                     && event.getAction() == KeyEvent.ACTION_DOWN;
             if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_NULL || enterKey) {
-                onShellLine(shellInput.getText().toString());
+                submitManualPairing(pairingInput.getText().toString());
                 return true;
             }
             return false;
@@ -599,19 +600,19 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         pairingPanel = new LinearLayout(this);
         pairingPanel.setOrientation(LinearLayout.VERTICAL);
         boolean night = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
-        pairingPanel.setBackground(rounded(night ? Color.rgb(42, 42, 46) : Color.rgb(242, 242, 246), 26));
+        pairingPanel.setBackground(rounded(night ? Color.rgb(45, 45, 52) : Color.rgb(229, 230, 235), 26));
         pairingPanel.setPadding(pad, pad, pad, pad);
         TextView caption = label(getString(R.string.manual_pair_caption), 14, muted, false);
         pairingPanel.addView(caption);
         LinearLayout.LayoutParams promptLp = new LinearLayout.LayoutParams(-1, -2);
         promptLp.topMargin = dp(12);
-        pairingPanel.addView(shellPrompt, promptLp);
+        pairingPanel.addView(pairingPrompt, promptLp);
         LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(-1, -2);
         inputLp.topMargin = dp(4);
-        pairingPanel.addView(shellInput, inputLp);
+        pairingPanel.addView(pairingInput, inputLp);
         android.widget.Button next = new android.widget.Button(this);
         next.setText(getString(R.string.continue_label));
-        next.setOnClickListener(v -> onShellLine(shellInput.getText().toString()));
+        next.setOnClickListener(v -> submitManualPairing(pairingInput.getText().toString()));
         LinearLayout.LayoutParams nextLp = new LinearLayout.LayoutParams(-1, -2);
         nextLp.topMargin = dp(8);
         pairingPanel.addView(next, nextLp);
@@ -621,8 +622,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     private String promptForStep(int step) {
         switch (step) {
-            case 1: return "host:port> ";
-            case 2: return "code> ";
+            case 1: return getString(R.string.manual_host);
+            case 2: return getString(R.string.manual_code_label);
             default: return getString(R.string.manual_host);
         }
     }
@@ -634,12 +635,39 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             accessStateText.setText(isPairingAccessibilityServiceEnabled()
                     ? getString(R.string.accessibility_on) : getString(R.string.accessibility_off));
         }
-        statusText.setText(startFailed ? getString(R.string.status_error) : getString(R.string.status_ready));
-        statusText.setTextColor(startFailed ? COLOR_FAIL
-                : themeColor(android.R.attr.colorAccent, Color.parseColor("#E8792B")));
-        connectButton.setText(isPairingAccessibilityServiceEnabled()
-                ? (startFailed ? getString(R.string.retry_start) : getString(R.string.connect_start))
-                : getString(R.string.setup_start));
+        updateSetupState();
+    }
+
+    private void updateSetupState() {
+        boolean accessibility = isPairingAccessibilityServiceEnabled();
+        boolean wireless = isWirelessDebuggingEnabled();
+        if (accessStateText != null) {
+            accessStateText.setText(accessibility
+                    ? getString(R.string.accessibility_on) : getString(R.string.accessibility_off));
+        }
+        if (startFailed) {
+            statusText.setText(getString(R.string.status_error));
+            statusText.setTextColor(COLOR_FAIL);
+            connectButton.setText(getString(R.string.retry_start));
+            setupStepsText.setText(getString(R.string.setup_steps_failed));
+        } else if (!accessibility) {
+            statusText.setText(getString(R.string.setup_status_accessibility));
+            connectButton.setText(getString(R.string.setup_button_accessibility));
+            setupStepsText.setText(getString(R.string.setup_steps_accessibility));
+        } else if (!wireless) {
+            statusText.setText(getString(R.string.setup_status_wireless));
+            connectButton.setText(getString(R.string.setup_button_wireless));
+            setupStepsText.setText(getString(R.string.setup_steps_wireless));
+        } else if (ServerProvider.server() != null) {
+            statusText.setText(getString(R.string.status_connecting));
+            connectButton.setText(getString(R.string.setup_button_start));
+            setupStepsText.setText(getString(R.string.setup_steps_connected));
+        } else {
+            statusText.setText(getString(R.string.setup_status_pair));
+            connectButton.setText(getString(R.string.setup_button_pair));
+            setupStepsText.setText(getString(R.string.setup_steps_pair));
+        }
+        statusText.setTextColor(themeColor(android.R.attr.colorAccent, Color.parseColor("#E8792B")));
     }
 
     private void hidePairingPanel() {
@@ -647,11 +675,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
 
     /** Handles the optional host:port then six-digit pairing-code fallback. */
-    private void onShellLine(String raw) {
+    private void submitManualPairing(String raw) {
         String line = raw.trim();
         // Never write the temporary pairing code into the optional diagnostics log.
         logBlock(null, getString(R.string.manual_pair_progress));
-        shellInput.setText("");
+        pairingInput.setText("");
         switch (pairStep) {
             case 1: {
                 int idx = line.lastIndexOf(':');
@@ -670,9 +698,9 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 pendingHost = line.substring(0, idx);
                 pendingPort = port;
                 pairStep = 2;
-                shellPrompt.setText(promptForStep(2));
-                shellInput.setHint(getString(R.string.manual_code_hint));
-                shellInput.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+                pairingPrompt.setText(promptForStep(2));
+                pairingInput.setHint(getString(R.string.manual_code_hint));
+                pairingInput.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
                 break;
             }
             case 2: {
@@ -683,15 +711,15 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 String host = pendingHost;
                 int port = pendingPort;
                 pairStep = 1;
-                shellPrompt.setText(promptForStep(1));
-                shellInput.setHint(getString(R.string.manual_input_hint));
-                shellInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                pairingPrompt.setText(promptForStep(1));
+                pairingInput.setHint(getString(R.string.manual_input_hint));
+                pairingInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
                 worker.execute(() -> AutoPairWorker.run(getApplicationContext(), host, port, line, this::logBlock));
                 break;
             }
             default:
                 pairStep = 1;
-                shellPrompt.setText(promptForStep(1));
+                pairingPrompt.setText(promptForStep(1));
         }
     }
 
@@ -702,9 +730,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         return enabled != null && enabled.contains(expected);
     }
 
-    /** First time (service not yet on) sends the user to turn it on; once it's on, every "auto"
-     *  just opens Developer options, since from there it's two taps Settings itself draws and
-     *  PairingAccessibilityService reads on its own, with no further typing in this app. */
+    private boolean isWirelessDebuggingEnabled() {
+        return android.provider.Settings.Global.getInt(getContentResolver(), "adb_wifi_enabled", 0) == 1;
+    }
+
+    /** Opens the exact Android setup area needed for the next pairing step. */
     private void onAutoPairCommand() {
         if (ServerProvider.server() != null) {
             startFailed = false;
@@ -715,8 +745,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         if (!isPairingAccessibilityServiceEnabled()) {
             statusText.setText(getString(R.string.accessibility_required));
             startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } else if (!isWirelessDebuggingEnabled()) {
+            statusText.setText(getString(R.string.setup_status_wireless));
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
         } else {
-            statusText.setText(getString(R.string.pair_opening));
+            statusText.setText(getString(R.string.setup_status_pair));
             startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
         }
     }

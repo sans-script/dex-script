@@ -13,6 +13,18 @@
     <string name="retry_start">Tentar novamente</string>
     <string name="setup_title">Como começar</string>
     <string name="setup_steps">Na primeira vez, permita a acessibilidade do DeX Here. Depois ative a Depuração sem fio e toque em “Parear dispositivo com código”. O app lê o código temporário e conecta para você.</string>
+    <string name="setup_button_accessibility">Ativar acessibilidade</string>
+    <string name="setup_button_wireless">Abrir Opções do desenvolvedor</string>
+    <string name="setup_button_pair">Continuar para o pareamento</string>
+    <string name="setup_button_start">Iniciar o DeX clássico</string>
+    <string name="setup_status_accessibility">Etapa 1 de 2 · Ative a acessibilidade</string>
+    <string name="setup_status_wireless">Etapa 2 de 2 · Ative a Depuração sem fio</string>
+    <string name="setup_status_pair">Pronto para parear</string>
+    <string name="setup_steps_accessibility">Para usar o DeX clássico sem computador, primeiro ative o DeX Here em Acessibilidade. Depois ligue a Depuração sem fio nas Opções do desenvolvedor.</string>
+    <string name="setup_steps_wireless">A acessibilidade está pronta. Nas Opções do desenvolvedor, ative a Depuração sem fio, volte para cá e continue o pareamento.</string>
+    <string name="setup_steps_pair">A Depuração sem fio está ativa. Continue para as Opções do desenvolvedor, abra Depuração sem fio e toque em Parear dispositivo com código. Deixe essa janela aberta. O DeX Here lê o código e conecta sozinho. Não precisa de computador nem digitar o código.</string>
+    <string name="setup_steps_connected">O tablet conectou ao próprio serviço do DeX. Iniciando a área de trabalho…</string>
+    <string name="setup_steps_failed">Confira se a Depuração sem fio está ativa e tente novamente. Você também pode conectar com um código abaixo.</string>
     <string name="accessibility_title">Pareamento com um toque</string>
     <string name="accessibility_on">Serviço de acessibilidade ativado.</string>
     <string name="accessibility_off">Permita que o DeX Here leia o diálogo de pareamento do Android para você não precisar digitar o código.</string>
@@ -28,6 +40,7 @@
     <string name="pair_host_invalid">Digite o endereço no formato IP:porta, por exemplo 192.168.1.5:41235.</string>
     <string name="pair_code_invalid">Digite o código de seis dígitos mostrado pelo Android.</string>
     <string name="manual_host">Endereço IP e porta</string>
+    <string name="manual_code_label">Código de pareamento</string>
     <string name="manual_input_hint">192.168.1.10:41235</string>
     <string name="manual_code_hint">Código de pareamento de seis dígitos</string>
     <string name="continue_label">Continuar</string>
