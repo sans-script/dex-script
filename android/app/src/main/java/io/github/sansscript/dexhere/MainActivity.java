@@ -126,20 +126,40 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     protected void onResume() {
         super.onResume();
         hideSystemBars();
-        // With Samsung's own tablet DeX (desktop windowing) on, apps open as windows: ask to fill
-        // the screen, like a native full-screen DeX.
-        if (android.os.Build.VERSION.SDK_INT >= 35 && isInMultiWindowMode()) {
-            try {
-                requestFullscreenMode(Activity.FULLSCREEN_MODE_REQUEST_ENTER, null);
-            } catch (RuntimeException ignored) {
-            }
-        }
+        requestFullscreenIfWindowed();
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) hideSystemBars();
+    }
+
+    @Override
+    public void onMultiWindowModeChanged(boolean isInMultiWindowMode) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode);
+        requestFullscreenIfWindowed();
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // There is no real aspect-ratio lock for freeform/desktop windowing: a drag-resize just
+        // changes the configuration without pausing the activity, so onResume alone would miss
+        // it. Catching it here too means a squeezed window snaps back to full screen instead of
+        // staying squeezed.
+        requestFullscreenIfWindowed();
+    }
+
+    /** With Samsung's own tablet DeX (desktop windowing) on, apps open as resizable windows: ask
+     *  to fill the screen instead, like a native full-screen DeX. No-op outside multi-window. */
+    private void requestFullscreenIfWindowed() {
+        if (android.os.Build.VERSION.SDK_INT >= 35 && isInMultiWindowMode()) {
+            try {
+                requestFullscreenMode(Activity.FULLSCREEN_MODE_REQUEST_ENTER, null);
+            } catch (RuntimeException ignored) {
+            }
+        }
     }
 
     private void hideSystemBars() {
