@@ -4,6 +4,21 @@
     <string name="running">O DeX está rodando nesta tela</string>
     <string name="stop">Encerrar DeX</string>
     <string name="starting">iniciando sessão do dexd...</string>
-    <string name="no_server">dexd: não está rodando\ninicie pelo PC com depuração USB ou sem fio:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\naguardando o dexd aparecer...</string>
+    <string name="no_server">dexd: não está rodando\nsem PC? pareie abaixo pelo Wi-Fi (Config &gt; Opções do desenvolvedor &gt; Depuração sem fio &gt; Parear dispositivo com código)\nou inicie pelo PC com depuração USB ou sem fio:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\naguardando o dexd aparecer...</string>
     <string name="start_failed">dexd: falha ao iniciar\n%1$s</string>
+    <string name="pair_host_hint">IP:porta do pareamento, ex: 192.168.1.5:41235</string>
+    <string name="pair_code_hint">código de pareamento de 6 dígitos</string>
+    <string name="pair_button">Parear pelo Wi-Fi</string>
+    <string name="pair_bad_input">pair: informe host:porta e o código de 6 dígitos</string>
+    <string name="pair_bad_port">pair: porta inválida em %1$s</string>
+    <string name="pair_pairing">pareando com %1$s:%2$d...</string>
+    <string name="pair_failed_handshake">pair: handshake falhou, confira o código e tente de novo</string>
+    <string name="pair_bad_code">pair: código de pareamento errado</string>
+    <string name="pair_error">pair: %1$s</string>
+    <string name="pair_paired">pareado com %1$s</string>
+    <string name="pair_discovering">procurando a porta da depuração sem fio (confira se ela ainda está ligada)...</string>
+    <string name="pair_no_connect_port">pair: pareou, mas não achou a porta da depuração sem fio, ela ainda está ligada?</string>
+    <string name="pair_connecting">conectando em %1$s:%2$d...</string>
+    <string name="pair_connect_error">connect: %1$s</string>
+    <string name="pair_started">dexd iniciado pelo Wi-Fi</string>
 </resources>

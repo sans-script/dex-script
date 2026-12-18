@@ -17,6 +17,7 @@ import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
+import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -27,13 +28,22 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import io.github.sansscript.dexhere.adb.AdbClient;
+import io.github.sansscript.dexhere.adb.AdbKey;
+import io.github.sansscript.dexhere.adb.AdbMdns;
+import io.github.sansscript.dexhere.adb.AdbPairingClient;
+import io.github.sansscript.dexhere.adb.PreferenceAdbKeyStore;
 
 /**
  * Full-screen window that shows the DeX desktop. Touch, mouse and keys that reach it are sent to
@@ -65,6 +75,14 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private String lastState = "";
     private Runnable pendingHide;
 
+    // Wireless pairing (no PC needed): a small panel shown only while waiting for dexd, so
+    // someone without a computer can still get going straight from Settings' own pairing-code
+    // screen. Ported ADB client/crypto does the actual pairing and shell session (see adb/).
+    private LinearLayout pairingPanel;
+    private EditText pairHostInput;
+    private EditText pairCodeInput;
+    private Button pairButton;
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -93,6 +111,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         infoScroll.setBackgroundColor(Color.BLACK);
         infoScroll.addView(info);
         root.addView(infoScroll, new FrameLayout.LayoutParams(-1, -1, Gravity.TOP));
+        root.addView(buildPairingPanel(), new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);
 
         logBlock(null, "Classic DeX init\nstarting on " + Build.MODEL + " (API " + Build.VERSION.SDK_INT + ")");
@@ -212,10 +231,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private void refresh() {
         IDexService s = ServerProvider.server();
         if (s == null) {
+            runOnUiThread(this::showPairingPanel);
             logStateOnce("no_server", null, getString(R.string.no_server, apkPath()));
             return;
         }
         if (holder == null || width == 0) return;
+        runOnUiThread(this::hidePairingPanel);
         final SurfaceHolder h = holder;
         final int w = width;
         final int hh = height;
@@ -285,7 +306,141 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     private void hideInfo() {
         infoScroll.setVisibility(View.GONE);
+        hidePairingPanel();
         surfaceView.requestFocus();
+    }
+
+    /** Builds (but doesn't show) the Wi-Fi pairing panel; refresh() shows it only in no_server. */
+    private LinearLayout buildPairingPanel() {
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+
+        pairHostInput = new EditText(this);
+        pairHostInput.setHint(getString(R.string.pair_host_hint));
+        pairHostInput.setSingleLine(true);
+        pairHostInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+
+        pairCodeInput = new EditText(this);
+        pairCodeInput.setHint(getString(R.string.pair_code_hint));
+        pairCodeInput.setSingleLine(true);
+        pairCodeInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+
+        pairButton = new Button(this);
+        pairButton.setText(getString(R.string.pair_button));
+        pairButton.setOnClickListener(v -> onPairClick());
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        fieldParams.rightMargin = pad / 2;
+        row.addView(pairHostInput, fieldParams);
+        LinearLayout.LayoutParams codeParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        codeParams.rightMargin = pad / 2;
+        row.addView(pairCodeInput, codeParams);
+        row.addView(pairButton, new LinearLayout.LayoutParams(-2, -2));
+
+        pairingPanel = new LinearLayout(this);
+        pairingPanel.setOrientation(LinearLayout.VERTICAL);
+        pairingPanel.setBackgroundColor(Color.BLACK);
+        pairingPanel.setPadding(pad, pad, pad, pad);
+        pairingPanel.addView(row);
+        pairingPanel.setVisibility(View.GONE);
+        return pairingPanel;
+    }
+
+    private void showPairingPanel() {
+        pairingPanel.setVisibility(View.VISIBLE);
+    }
+
+    private void hidePairingPanel() {
+        pairingPanel.setVisibility(View.GONE);
+    }
+
+    private void onPairClick() {
+        String hostPort = pairHostInput.getText().toString().trim();
+        String code = pairCodeInput.getText().toString().trim();
+        if (hostPort.isEmpty() || code.isEmpty()) {
+            logBlock("fail", getString(R.string.pair_bad_input));
+            return;
+        }
+        int idx = hostPort.lastIndexOf(':');
+        String host = idx >= 0 ? hostPort.substring(0, idx) : hostPort;
+        int port;
+        try {
+            port = Integer.parseInt(idx >= 0 ? hostPort.substring(idx + 1) : "");
+        } catch (NumberFormatException e) {
+            logBlock("fail", getString(R.string.pair_bad_port, hostPort));
+            return;
+        }
+        pairButton.setEnabled(false);
+        final String finalHost = host;
+        worker.execute(() -> doPair(finalHost, port, code));
+    }
+
+    private AdbKey adbKey() {
+        return new AdbKey(new PreferenceAdbKeyStore(getSharedPreferences("dexhere_adbkey", MODE_PRIVATE)), "dexhere");
+    }
+
+    private void doPair(String host, int port, String code) {
+        logBlock(null, getString(R.string.pair_pairing, host, port));
+        AdbKey key;
+        try {
+            key = adbKey();
+            boolean ok;
+            try (AdbPairingClient pairing = new AdbPairingClient(host, port, code, key)) {
+                ok = pairing.start();
+            }
+            if (!ok) {
+                runOnUiThread(() -> { logBlock("fail", getString(R.string.pair_failed_handshake)); pairButton.setEnabled(true); });
+                return;
+            }
+        } catch (io.github.sansscript.dexhere.adb.AdbInvalidPairingCodeException e) {
+            runOnUiThread(() -> { logBlock("fail", getString(R.string.pair_bad_code)); pairButton.setEnabled(true); });
+            return;
+        } catch (Exception e) {
+            runOnUiThread(() -> { logBlock("fail", getString(R.string.pair_error, e.toString())); pairButton.setEnabled(true); });
+            return;
+        }
+        logBlock("ok", getString(R.string.pair_paired, host));
+        connectAndStart(host, key);
+    }
+
+    /** After pairing, finds the (separate) wireless-debugging connect port via mDNS and runs the
+     *  same dexd start command the PC flow uses, over our own in-process adb shell session. */
+    private void connectAndStart(String host, AdbKey key) {
+        logBlock(null, getString(R.string.pair_discovering));
+        final Object lock = new Object();
+        final int[] portHolder = {-1};
+        AdbMdns mdns = new AdbMdns(this, AdbMdns.TLS_CONNECT, p -> {
+            synchronized (lock) {
+                if (p > 0 && portHolder[0] < 0) {
+                    portHolder[0] = p;
+                    lock.notifyAll();
+                }
+            }
+            return kotlin.Unit.INSTANCE;
+        });
+        mdns.start();
+        synchronized (lock) {
+            if (portHolder[0] < 0) {
+                try { lock.wait(8000); } catch (InterruptedException ignored) { }
+            }
+        }
+        mdns.stop();
+        int port = portHolder[0];
+        if (port < 0) {
+            runOnUiThread(() -> { logBlock("fail", getString(R.string.pair_no_connect_port)); pairButton.setEnabled(true); });
+            return;
+        }
+        logBlock(null, getString(R.string.pair_connecting, host, port));
+        try (AdbClient client = new AdbClient(host, port, key)) {
+            client.connect();
+            String cmd = "CLASSPATH=" + apkPath()
+                    + " nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&1 &";
+            client.shellCommand(cmd, null);
+            runOnUiThread(() -> { logBlock("ok", getString(R.string.pair_started)); pairButton.setEnabled(true); });
+        } catch (Exception e) {
+            runOnUiThread(() -> { logBlock("fail", getString(R.string.pair_connect_error, e.toString())); pairButton.setEnabled(true); });
+        }
     }
 
     /** Hides the boot log only after it has been visible for at least MIN_BOOT_MS. */

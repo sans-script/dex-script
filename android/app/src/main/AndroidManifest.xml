@@ -3,6 +3,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- NsdManager-based discovery of the wireless-debugging connect port runs through the
+         system's own mdns service, same as Shizuku: no ACCESS_WIFI_STATE/multicast permission
+         needed at the app level. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:name=".DexHereApplication"

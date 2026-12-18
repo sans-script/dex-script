@@ -5,6 +5,21 @@
     <string name="running">DeX is running on this screen</string>
     <string name="stop">Stop DeX</string>
     <string name="starting">starting dexd session...</string>
-    <string name="no_server">dexd: not running\nstart it from a PC with USB or wireless debugging:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\nwaiting for dexd to appear...</string>
+    <string name="no_server">dexd: not running\nno PC? pair below over Wi-Fi (Settings &gt; Developer options &gt; Wireless debugging &gt; Pair device with pairing code)\nor start it from a PC with USB or wireless debugging:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\nwaiting for dexd to appear...</string>
     <string name="start_failed">dexd: start failed\n%1$s</string>
+    <string name="pair_host_hint">pairing IP:port, e.g. 192.168.1.5:41235</string>
+    <string name="pair_code_hint">6-digit pairing code</string>
+    <string name="pair_button">Pair over Wi-Fi</string>
+    <string name="pair_bad_input">pair: enter host:port and the 6-digit code</string>
+    <string name="pair_bad_port">pair: invalid port in %1$s</string>
+    <string name="pair_pairing">pairing with %1$s:%2$d...</string>
+    <string name="pair_failed_handshake">pair: handshake failed, check the code and try again</string>
+    <string name="pair_bad_code">pair: wrong pairing code</string>
+    <string name="pair_error">pair: %1$s</string>
+    <string name="pair_paired">paired with %1$s</string>
+    <string name="pair_discovering">looking for the wireless debugging port (make sure it\'s still on)...</string>
+    <string name="pair_no_connect_port">pair: paired, but could not find the wireless debugging port, is it still on?</string>
+    <string name="pair_connecting">connecting to %1$s:%2$d...</string>
+    <string name="pair_connect_error">connect: %1$s</string>
+    <string name="pair_started">dexd started over Wi-Fi</string>
 </resources>
