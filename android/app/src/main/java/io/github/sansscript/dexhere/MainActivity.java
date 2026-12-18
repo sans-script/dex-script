@@ -51,9 +51,14 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     // Boot-log style status screen: a monospace, dmesg-like scroll of timestamped lines instead of
     // a single replaced message, so a stuck or failing start looks (and reads) like a Linux boot.
+    // The real start() is almost instant on a warm server, so we hold the log on screen for at
+    // least MIN_BOOT_MS to actually be readable instead of flashing by.
+    private static final long MIN_BOOT_MS = 1800;
     private final StringBuilder bootLog = new StringBuilder();
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private long bootStartMs;
     private String lastState = "";
+    private Runnable pendingHide;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -154,6 +159,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             // Force the next refresh() to log this even if "no_server" was the last state logged
             // before: dexd dropping mid-session is worth its own boot-log line.
             lastState = "";
+            cancelPendingHide();
         }
         refresh();
     }
@@ -201,14 +207,16 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 if (id >= 0) {
                     started = true;
                     logStateOnce("ready", "[ OK ] Classic DeX ready (display id=" + id + ")");
-                    runOnUiThread(() -> { hideInfo(); postNotification(); });
+                    runOnUiThread(() -> { postNotification(); scheduleHide(); });
                 } else {
                     String log = s.log();
                     lastState = ""; // a fresh failure dump is always worth a new line
+                    runOnUiThread(this::cancelPendingHide);
                     logBlock("[FAIL] " + getString(R.string.start_failed, log));
                 }
             } catch (RemoteException e) {
                 lastState = "";
+                runOnUiThread(this::cancelPendingHide);
                 logBlock("[FAIL] " + getString(R.string.start_failed, e.toString()));
             }
         });
@@ -245,6 +253,22 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private void hideInfo() {
         infoScroll.setVisibility(View.GONE);
         surfaceView.requestFocus();
+    }
+
+    /** Hides the boot log only after it has been visible for at least MIN_BOOT_MS. */
+    private void scheduleHide() {
+        cancelPendingHide();
+        long elapsed = SystemClock.elapsedRealtime() - bootStartMs;
+        long delay = Math.max(0, MIN_BOOT_MS - elapsed);
+        pendingHide = this::hideInfo;
+        mainHandler.postDelayed(pendingHide, delay);
+    }
+
+    private void cancelPendingHide() {
+        if (pendingHide != null) {
+            mainHandler.removeCallbacks(pendingHide);
+            pendingHide = null;
+        }
     }
 
     private void postNotification() {
