@@ -27,7 +27,9 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
-import android.widget.Button;
+import android.view.inputmethod.EditorInfo;
+import android.text.InputType;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -37,12 +39,6 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import io.github.sansscript.dexhere.adb.AdbClient;
-import io.github.sansscript.dexhere.adb.AdbKey;
-import io.github.sansscript.dexhere.adb.AdbMdns;
-import io.github.sansscript.dexhere.adb.AdbPairingClient;
-import io.github.sansscript.dexhere.adb.PreferenceAdbKeyStore;
-
 /**
  * Full-screen window that shows the DeX desktop. Touch, mouse and keys that reach it are sent to
  * the DeX display; the picture is the DeX display mirrored into the SurfaceView by DexServer.
@@ -50,13 +46,6 @@ import io.github.sansscript.dexhere.adb.PreferenceAdbKeyStore;
 public final class MainActivity extends Activity implements SurfaceHolder.Callback, ServerProvider.Listener {
     private static final String ACTION_STOP = DexServer.PACKAGE + ".STOP";
     private static final String CHANNEL = "dex";
-
-    // Fired by PairingAccessibilityService once it's read a host:port + code off Settings' own
-    // pairing dialog; carries everything doPair() needs, no manual entry involved.
-    static final String ACTION_AUTO_PAIR = DexServer.PACKAGE + ".AUTO_PAIR";
-    static final String EXTRA_HOST = "host";
-    static final String EXTRA_PORT = "port";
-    static final String EXTRA_CODE = "code";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private SurfaceView surfaceView;
@@ -80,14 +69,18 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private String lastState = "";
     private Runnable pendingHide;
 
-    // Wireless pairing (no PC needed): a small panel shown only while waiting for dexd, so
-    // someone without a computer can still get going straight from Settings' own pairing-code
-    // screen. PairingAccessibilityService reads the host:port + code off that screen itself and
-    // fires ACTION_AUTO_PAIR; nothing is ever typed into this app. Ported ADB client/crypto does
-    // the actual pairing and shell session (see adb/).
+    // Wireless pairing (no PC needed): a one-line shell prompt shown only while waiting for dexd,
+    // styled like the rest of this boot-log screen rather than buttons/fields, so it never breaks
+    // the terminal look. Typing "auto" drives PairingAccessibilityService (it reads the host:port
+    // and code off Settings' own pairing screen itself); typing "manual" asks for them the same
+    // way a Linux shell would, one prompt at a time. AutoPairWorker (shared with the service) does
+    // the actual pairing and shell session.
     private LinearLayout pairingPanel;
-    private Button pairButton;
-    private volatile boolean pairing;
+    private TextView shellPrompt;
+    private EditText shellInput;
+    private int pairStep; // 0 = choose auto/manual, 1 = awaiting host:port, 2 = awaiting code
+    private String pendingHost;
+    private int pendingPort;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -145,16 +138,6 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             });
             getSystemService(NotificationManager.class).cancelAll();
             finishAndRemoveTask();
-            return;
-        }
-        if (ACTION_AUTO_PAIR.equals(intent.getAction())) {
-            String host = intent.getStringExtra(EXTRA_HOST);
-            int port = intent.getIntExtra(EXTRA_PORT, -1);
-            String code = intent.getStringExtra(EXTRA_CODE);
-            if (host != null && port > 0 && code != null && !pairing) {
-                pairing = true;
-                worker.execute(() -> doPair(host, port, code));
-            }
         }
     }
 
@@ -327,23 +310,59 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         surfaceView.requestFocus();
     }
 
-    /** Builds (but doesn't show) the Wi-Fi pairing panel; refresh() shows it only in no_server.
-     *  Just one button: nothing to type, PairingAccessibilityService reads the host:port and code
-     *  straight off Settings' own pairing screen and fires ACTION_AUTO_PAIR back at this activity. */
+    /** Builds (but doesn't show) the Wi-Fi pairing prompt; refresh() shows it only in no_server.
+     *  One line, styled exactly like the boot log above it (same monospace font and colors), no
+     *  buttons or extra fields: the user types "auto" or "manual" the way they'd answer a Linux
+     *  shell prompt, and (for manual) host:port then the code on the lines after that. */
     private LinearLayout buildPairingPanel() {
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        int pad = (int) (12 * getResources().getDisplayMetrics().density);
 
-        pairButton = new Button(this);
-        pairButton.setText(getString(R.string.pair_auto_button));
-        pairButton.setOnClickListener(v -> onAutoPairButtonClick());
+        shellPrompt = new TextView(this);
+        shellPrompt.setTypeface(Typeface.MONOSPACE);
+        shellPrompt.setTextColor(Color.parseColor("#F2F2F2"));
+        shellPrompt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        shellPrompt.setText(promptForStep(0));
+
+        shellInput = new EditText(this);
+        shellInput.setTypeface(Typeface.MONOSPACE);
+        shellInput.setTextColor(Color.parseColor("#F2F2F2"));
+        shellInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        shellInput.setBackground(null);
+        shellInput.setPadding(0, 0, 0, 0);
+        shellInput.setSingleLine(true);
+        shellInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        shellInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        shellInput.setOnEditorActionListener((v, actionId, event) -> {
+            boolean enterKey = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == KeyEvent.ACTION_DOWN;
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_NULL || enterKey) {
+                onShellLine(shellInput.getText().toString());
+                return true;
+            }
+            return false;
+        });
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(shellPrompt, new LinearLayout.LayoutParams(-2, -2));
+        row.addView(shellInput, new LinearLayout.LayoutParams(0, -2, 1f));
 
         pairingPanel = new LinearLayout(this);
         pairingPanel.setOrientation(LinearLayout.VERTICAL);
         pairingPanel.setBackgroundColor(Color.BLACK);
         pairingPanel.setPadding(pad, pad, pad, pad);
-        pairingPanel.addView(pairButton);
+        pairingPanel.addView(row);
         pairingPanel.setVisibility(View.GONE);
         return pairingPanel;
+    }
+
+    private String promptForStep(int step) {
+        switch (step) {
+            case 1: return "host:port> ";
+            case 2: return "code> ";
+            default: return "pair [auto/manual]> ";
+        }
     }
 
     private void showPairingPanel() {
@@ -354,6 +373,64 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         pairingPanel.setVisibility(View.GONE);
     }
 
+    /** Handles one line the user typed at the pairing prompt, the way a shell reads stdin: echoes
+     *  it into the boot log first, then advances the tiny auto/manual/host:port/code state
+     *  machine the prompt label (shellPrompt) reflects. */
+    private void onShellLine(String raw) {
+        String line = raw.trim();
+        logBlock(null, shellPrompt.getText().toString() + line);
+        shellInput.setText("");
+        switch (pairStep) {
+            case 0: {
+                String cmd = line.toLowerCase(Locale.US);
+                if (cmd.isEmpty() || cmd.equals("auto")) {
+                    onAutoPairCommand();
+                } else if (cmd.equals("manual")) {
+                    pairStep = 1;
+                    shellPrompt.setText(promptForStep(1));
+                } else {
+                    logBlock("fail", "pair: unknown command '" + line + "', type auto or manual");
+                }
+                break;
+            }
+            case 1: {
+                int idx = line.lastIndexOf(':');
+                int port = -1;
+                if (idx > 0) {
+                    try {
+                        port = Integer.parseInt(line.substring(idx + 1));
+                    } catch (NumberFormatException ignored) {
+                        port = -1;
+                    }
+                }
+                if (port <= 0) {
+                    logBlock("fail", "pair: expected host:port, e.g. 192.168.1.5:41235");
+                    break;
+                }
+                pendingHost = line.substring(0, idx);
+                pendingPort = port;
+                pairStep = 2;
+                shellPrompt.setText(promptForStep(2));
+                break;
+            }
+            case 2: {
+                if (!line.matches("\\d{6}")) {
+                    logBlock("fail", "pair: code must be 6 digits");
+                    break;
+                }
+                String host = pendingHost;
+                int port = pendingPort;
+                pairStep = 0;
+                shellPrompt.setText(promptForStep(0));
+                worker.execute(() -> AutoPairWorker.run(getApplicationContext(), host, port, line, this::logBlock));
+                break;
+            }
+            default:
+                pairStep = 0;
+                shellPrompt.setText(promptForStep(0));
+        }
+    }
+
     private boolean isPairingAccessibilityServiceEnabled() {
         String expected = getPackageName() + "/" + PairingAccessibilityService.class.getName();
         String enabled = android.provider.Settings.Secure.getString(getContentResolver(),
@@ -361,10 +438,10 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         return enabled != null && enabled.contains(expected);
     }
 
-    /** First tap (service not yet on) sends the user to turn it on; once it's on, every tap just
-     *  opens Developer options, since from there it's two taps Settings itself draws and this
-     *  service reads on its own. */
-    private void onAutoPairButtonClick() {
+    /** First time (service not yet on) sends the user to turn it on; once it's on, every "auto"
+     *  just opens Developer options, since from there it's two taps Settings itself draws and
+     *  PairingAccessibilityService reads on its own, with no further typing in this app. */
+    private void onAutoPairCommand() {
         if (!isPairingAccessibilityServiceEnabled()) {
             logBlock(null, getString(R.string.pair_enable_accessibility, getString(R.string.accessibility_service_label)));
             startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
@@ -372,78 +449,6 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             logBlock(null, getString(R.string.pair_open_dev_options));
             startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
         }
-    }
-
-    private AdbKey adbKey() {
-        return new AdbKey(new PreferenceAdbKeyStore(getSharedPreferences("dexhere_adbkey", MODE_PRIVATE)), "dexhere");
-    }
-
-    private void doPair(String host, int port, String code) {
-        logBlock(null, getString(R.string.pair_pairing, host, port));
-        AdbKey key;
-        try {
-            key = adbKey();
-            boolean ok;
-            try (AdbPairingClient pairingClient = new AdbPairingClient(host, port, code, key)) {
-                ok = pairingClient.start();
-            }
-            if (!ok) {
-                logBlock("fail", getString(R.string.pair_failed_handshake));
-                pairing = false;
-                return;
-            }
-        } catch (Exception e) {
-            // AdbInvalidPairingCodeException isn't declared `throws` on the Kotlin side (Kotlin
-            // has no checked exceptions), so javac won't let a Java try-catch name it specifically
-            // here; an instanceof check gets the same "wrong code" message.
-            boolean badCode = e instanceof io.github.sansscript.dexhere.adb.AdbInvalidPairingCodeException;
-            logBlock("fail", badCode ? getString(R.string.pair_bad_code) : getString(R.string.pair_error, e.toString()));
-            pairing = false;
-            return;
-        }
-        logBlock("ok", getString(R.string.pair_paired, host));
-        connectAndStart(host, key);
-    }
-
-    /** After pairing, finds the (separate) wireless-debugging connect port via mDNS and runs the
-     *  same dexd start command the PC flow uses, over our own in-process adb shell session. */
-    private void connectAndStart(String host, AdbKey key) {
-        logBlock(null, getString(R.string.pair_discovering));
-        final Object lock = new Object();
-        final int[] portHolder = {-1};
-        AdbMdns mdns = new AdbMdns(this, AdbMdns.TLS_CONNECT, p -> {
-            synchronized (lock) {
-                if (p > 0 && portHolder[0] < 0) {
-                    portHolder[0] = p;
-                    lock.notifyAll();
-                }
-            }
-            return kotlin.Unit.INSTANCE;
-        });
-        mdns.start();
-        synchronized (lock) {
-            if (portHolder[0] < 0) {
-                try { lock.wait(8000); } catch (InterruptedException ignored) { }
-            }
-        }
-        mdns.stop();
-        int port = portHolder[0];
-        if (port < 0) {
-            logBlock("fail", getString(R.string.pair_no_connect_port));
-            pairing = false;
-            return;
-        }
-        logBlock(null, getString(R.string.pair_connecting, host, port));
-        try (AdbClient client = new AdbClient(host, port, key)) {
-            client.connect();
-            String cmd = "CLASSPATH=" + apkPath()
-                    + " nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&1 &";
-            client.shellCommand(cmd, null);
-            logBlock("ok", getString(R.string.pair_started));
-        } catch (Exception e) {
-            logBlock("fail", getString(R.string.pair_connect_error, e.toString()));
-        }
-        pairing = false;
     }
 
     /** Hides the boot log only after it has been visible for at least MIN_BOOT_MS. */

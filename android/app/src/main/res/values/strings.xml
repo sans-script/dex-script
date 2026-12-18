@@ -5,10 +5,9 @@
     <string name="running">DeX is running on this screen</string>
     <string name="stop">Stop DeX</string>
     <string name="starting">starting dexd session...</string>
-    <string name="no_server">dexd: not running\nno PC? tap below, then Wireless debugging &gt; Pair device with pairing code: pairing starts itself\nor start it from a PC with USB or wireless debugging:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\nwaiting for dexd to appear...</string>
+    <string name="no_server">dexd: not running\nno PC? type auto below, then Wireless debugging &gt; Pair device with pairing code: pairing starts itself\nor type manual to enter a host:port and code yourself\nor start it from a PC with USB or wireless debugging:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\nwaiting for dexd to appear...</string>
     <string name="start_failed">dexd: start failed\n%1$s</string>
-    <string name="pair_auto_button">Pair automatically over Wi-Fi</string>
-    <string name="pair_enable_accessibility">pair: turn on "%1$s" below, then come back and tap this again</string>
+    <string name="pair_enable_accessibility">pair: turn on "%1$s" below, then type auto again</string>
     <string name="pair_open_dev_options">opening Developer options: go to Wireless debugging \u2192 Pair device with pairing code, nothing else to type</string>
     <string name="accessibility_service_label">Classic DeX pairing</string>
     <string name="accessibility_service_description">Reads the IP:port and 6-digit code off Settings\' own Wireless debugging pairing screen, so Classic DeX can pair and start itself without you typing them in. It only ever looks at that one Settings screen.</string>
