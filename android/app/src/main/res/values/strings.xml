@@ -5,6 +5,6 @@
     <string name="running">DeX is running on this screen</string>
     <string name="stop">Stop DeX</string>
     <string name="starting">starting dexd session...</string>
-    <string name="no_server">dexd: not running\nstart it from a PC with USB or wireless debugging:\n\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\n\nwaiting for dexd to appear...</string>
+    <string name="no_server">dexd: not running\nstart it from a PC with USB or wireless debugging:\nadb shell "CLASSPATH=%1$s nohup app_process / io.github.sansscript.dexhere.DexServer >/dev/null 2>&amp;1 &amp;"\nwaiting for dexd to appear...</string>
     <string name="start_failed">dexd: start failed\n%1$s</string>
 </resources>

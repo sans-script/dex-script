@@ -14,6 +14,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.RemoteException;
 import android.os.SystemClock;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -54,7 +57,9 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     // The real start() is almost instant on a warm server, so we hold the log on screen for at
     // least MIN_BOOT_MS to actually be readable instead of flashing by.
     private static final long MIN_BOOT_MS = 1800;
-    private final StringBuilder bootLog = new StringBuilder();
+    private static final int COLOR_OK = Color.parseColor("#4CD964");
+    private static final int COLOR_FAIL = Color.parseColor("#FF4D4D");
+    private final SpannableStringBuilder bootLog = new SpannableStringBuilder();
     private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private long bootStartMs;
     private String lastState = "";
@@ -79,7 +84,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
         info = new TextView(this);
         info.setTypeface(Typeface.MONOSPACE);
-        info.setTextColor(Color.parseColor("#33FF66"));
+        info.setTextColor(Color.parseColor("#F2F2F2"));
         info.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         info.setTextIsSelectable(true);
         int pad = (int) (24 * getResources().getDisplayMetrics().density);
@@ -90,7 +95,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         root.addView(infoScroll, new FrameLayout.LayoutParams(-1, -1, Gravity.TOP));
         setContentView(root);
 
-        logBlock("Classic DeX init\nstarting on " + Build.MODEL + " (API " + Build.VERSION.SDK_INT + ")");
+        logBlock(null, "Classic DeX init\nstarting on " + Build.MODEL + " (API " + Build.VERSION.SDK_INT + ")");
 
         ServerProvider.addListener(this);
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -203,7 +208,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private void refresh() {
         IDexService s = ServerProvider.server();
         if (s == null) {
-            logStateOnce("no_server", getString(R.string.no_server, apkPath()));
+            logStateOnce("no_server", null, getString(R.string.no_server, apkPath()));
             return;
         }
         if (holder == null || width == 0) return;
@@ -216,22 +221,22 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             try {
                 // start() is cheap when DeX already runs: it resizes the DeX display to this
                 // surface (so touch coordinates match one to one) and mirrors into it again.
-                if (!started) logStateOnce("starting", getString(R.string.starting));
+                if (!started) logStateOnce("starting", null, getString(R.string.starting));
                 int id = s.start(h.getSurface(), w, hh, density);
                 if (id >= 0) {
                     started = true;
-                    logStateOnce("ready", "[ OK ] Classic DeX ready (display id=" + id + ")");
+                    logStateOnce("ready", "ok", "Classic DeX ready (display id=" + id + ")");
                     runOnUiThread(() -> { postNotification(); scheduleHide(); });
                 } else {
                     String log = s.log();
                     lastState = ""; // a fresh failure dump is always worth a new line
                     runOnUiThread(this::cancelPendingHide);
-                    logBlock("[FAIL] " + getString(R.string.start_failed, log));
+                    logBlock("fail", getString(R.string.start_failed, log));
                 }
             } catch (RemoteException e) {
                 lastState = "";
                 runOnUiThread(this::cancelPendingHide);
-                logBlock("[FAIL] " + getString(R.string.start_failed, e.toString()));
+                logBlock("fail", getString(R.string.start_failed, e.toString()));
             }
         });
     }
@@ -240,28 +245,38 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         return getApplicationInfo().sourceDir;
     }
 
-    /** Appends a dmesg-style timestamped line (or block of lines) to the boot log and shows it. */
-    private void logBlock(String text) {
+    /**
+     * Appends a dmesg-timestamped line (or block of lines) to the boot log and shows it. tag is
+     * null for a plain in-progress line, or "ok"/"fail" to color a "[ OK ]"/"[FAIL]" marker right
+     * after the timestamp, the way Ubuntu's own boot log marks a finished step.
+     */
+    private void logBlock(String tag, String text) {
         double t = (SystemClock.elapsedRealtime() - bootStartMs) / 1000.0;
         String[] lines = text.split("\n", -1);
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < lines.length; i++) {
-            if (i == 0) b.append(String.format(Locale.US, "[%10.6f] %s\n", t, lines[i]));
-            else b.append("             ").append(lines[i]).append('\n');
+        bootLog.append(String.format(Locale.US, "[%10.6f] ", t));
+        if (tag != null) {
+            int tagStart = bootLog.length();
+            bootLog.append("ok".equals(tag) ? "[ OK ]" : "[FAIL]");
+            bootLog.setSpan(new ForegroundColorSpan("ok".equals(tag) ? COLOR_OK : COLOR_FAIL),
+                    tagStart, bootLog.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            bootLog.append(' ');
         }
-        bootLog.append(b);
+        bootLog.append(lines[0]).append('\n');
+        for (int i = 1; i < lines.length; i++) {
+            bootLog.append(lines[i]).append('\n');
+        }
         runOnUiThread(() -> {
-            info.setText(bootLog.toString());
+            info.setText(bootLog);
             infoScroll.setVisibility(View.VISIBLE);
             infoScroll.post(() -> infoScroll.fullScroll(View.FOCUS_DOWN));
         });
     }
 
     /** Like logBlock, but skips re-logging the same status on every refresh() re-entry. */
-    private void logStateOnce(String key, String text) {
+    private void logStateOnce(String key, String tag, String text) {
         if (key.equals(lastState)) return;
         lastState = key;
-        logBlock(text);
+        logBlock(tag, text);
     }
 
     private void hideInfo() {
