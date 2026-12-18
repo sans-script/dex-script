@@ -463,7 +463,12 @@ function Invoke-WirelessReattach {
 }
 function Test-Samsung { return ((Get-PhoneValue @('getprop', 'ro.product.manufacturer')) -match '^samsung$') }
 function Invoke-WirelessCreate {
-    & $script:adb -s $script:serial push $script:wirelessJar $script:wirelessRemote 2>&1 | Out-Null
+    # adb push reports progress on stderr; under 'Stop' Windows PowerShell 5.1 turns that into a
+    # terminating error, so the push runs with 'Continue' and only the exit code counts.
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $script:adb -s $script:serial push $script:wirelessJar $script:wirelessRemote 2>&1 | Out-Null }
+    finally { $ErrorActionPreference = $previousPreference }
     if ($LASTEXITCODE -ne 0) { return $false }
     $out = Join-Path ([IO.Path]::GetTempPath()) "dex-wireless-$PID.out"
     $err = "$out.err"
