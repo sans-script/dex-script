@@ -392,13 +392,15 @@ WIRELESS_REMOTE=/data/local/tmp/dex-wireless.jar
 SAVED_ACCEL_ROTATION=""; SAVED_USER_ROTATION=""
 rotation_lock() {
   [ "${DEX_ROTATION_LOCK:-1}" = 1 ] || return 0
-  local target
   SAVED_ACCEL_ROTATION="$(phone_shell settings get system accelerometer_rotation)"
   SAVED_USER_ROTATION="$(phone_shell settings get system user_rotation)"
-  case "$SAVED_USER_ROTATION" in 1|3) target="$SAVED_USER_ROTATION" ;; *) target=1 ;; esac # already
-    # landscape (90 or 270): keep which way it's facing; otherwise force 90.
+  # Always force the same landscape rotation (90), never "keep" whatever value is already
+  # there: 90 and 270 are both landscape but 180 degrees apart, and the mouse-axis mapping only
+  # lines up with one of them. If a prior session got interrupted before it could restore (crash,
+  # kill -9) and left the setting on the wrong one, "preserving" it here would just keep
+  # reproducing the swapped-axis bug forever instead of fixing it.
   phone_shell settings put system accelerometer_rotation 0 >/dev/null
-  phone_shell settings put system user_rotation "$target" >/dev/null
+  phone_shell settings put system user_rotation 1 >/dev/null
   say "${C_DIM}Phone rotation locked landscape while DeX runs (keeps the real mouse pointer's axes straight; DEX_ROTATION_LOCK=0 skips this).${C_OFF}"
 }
 rotation_restore() {

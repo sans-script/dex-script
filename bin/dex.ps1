@@ -478,10 +478,13 @@ function Invoke-RotationLock {
     if ((Get-Cfg 'DEX_ROTATION_LOCK') -eq '0') { return }
     $script:savedAccelRotation = Get-PhoneValue @('settings', 'get', 'system', 'accelerometer_rotation')
     $script:savedUserRotation = Get-PhoneValue @('settings', 'get', 'system', 'user_rotation')
-    # already landscape (90 or 270): keep which way it's facing; otherwise force 90.
-    $target = if ($script:savedUserRotation -in '1', '3') { $script:savedUserRotation } else { '1' }
+    # Always force the same landscape rotation (90), never "keep" whatever value is already
+    # there: 90 and 270 are both landscape but 180 degrees apart, and the mouse-axis mapping only
+    # lines up with one of them. If a prior session got interrupted before it could restore (crash,
+    # kill -9) and left the setting on the wrong one, "preserving" it here would just keep
+    # reproducing the swapped-axis bug forever instead of fixing it.
     Invoke-Phone @('settings', 'put', 'system', 'accelerometer_rotation', '0') | Out-Null
-    Invoke-Phone @('settings', 'put', 'system', 'user_rotation', $target) | Out-Null
+    Invoke-Phone @('settings', 'put', 'system', 'user_rotation', '1') | Out-Null
     Write-Host "Phone rotation locked landscape while DeX runs (keeps the real mouse pointer's axes straight; DEX_ROTATION_LOCK=0 skips this)." -ForegroundColor DarkGray
 }
 function Invoke-RotationRestore {
