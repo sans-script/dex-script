@@ -86,6 +86,8 @@ Config: $CONFIG
   DEX_FREEFORM, DEX_FREEFORM_SUPPORT (0|1, unset = leave the phone's value alone),
   DEX_DISPLAY (auto|wireless|overlay|virtual), DEX_SERVER (auto|patched|stock), DEX_MOUSE (uhid|sdk),
   DEX_MOUSE_ACCEL (0|1, default 0: phone mouse acceleration off while DeX runs with the uhid mouse),
+  DEX_ROTATION_LOCK (0|1, default 1: phone rotation locked landscape while a loopback Wireless DeX
+    session runs with the uhid mouse, so its pointer axes don't come out swapped),
   DEX_VIDEO_BUFFER (ms; Wi-Fi default 0 with the uhid mouse, 50 with sdk),
   DEX_IME (hide|local|fallback|default; default hide: no on-screen keyboard on the DeX screen),
   DEX_FORCE_DESKTOP (1 = also set force_desktop_mode_on_external_displays while DeX runs),
@@ -378,6 +380,40 @@ overlay_destroy() {
 WIRELESS_ID=""
 WIRELESS_PID=""
 WIRELESS_REMOTE=/data/local/tmp/dex-wireless.jar
+# The real HID mouse (uhid) is bound to the loopback Wireless DeX display, which Samsung always
+# builds landscape regardless of how the phone itself is currently sitting. But the phone's own
+# *default* display can still resolve to portrait (its natural orientation) whenever nothing pins
+# it landscape, and Android's own pointer-cursor rendering for a real HID device has been seen to
+# follow that default-display rotation rather than the one it's actually bound to: the mouse comes
+# out with its axes swapped the moment it leaves the mirrored DeX window. This is the same root
+# cause already confirmed (and fixed) in the standalone DeX Here app, where locking its window to
+# landscape fixed it; there's no window to lock here, so this locks the phone's rotation instead,
+# for the lifetime of the session only.
+SAVED_ACCEL_ROTATION=""; SAVED_USER_ROTATION=""
+rotation_lock() {
+  [ "${DEX_ROTATION_LOCK:-1}" = 1 ] || return 0
+  local target
+  SAVED_ACCEL_ROTATION="$(phone_shell settings get system accelerometer_rotation)"
+  SAVED_USER_ROTATION="$(phone_shell settings get system user_rotation)"
+  case "$SAVED_USER_ROTATION" in 1|3) target="$SAVED_USER_ROTATION" ;; *) target=1 ;; esac # already
+    # landscape (90 or 270): keep which way it's facing; otherwise force 90.
+  phone_shell settings put system accelerometer_rotation 0 >/dev/null
+  phone_shell settings put system user_rotation "$target" >/dev/null
+  say "${C_DIM}Phone rotation locked landscape while DeX runs (keeps the real mouse pointer's axes straight; DEX_ROTATION_LOCK=0 skips this).${C_OFF}"
+}
+rotation_restore() {
+  case "$SAVED_ACCEL_ROTATION" in
+    "") ;;
+    null) phone_shell settings delete system accelerometer_rotation >/dev/null ;;
+    *) phone_shell settings put system accelerometer_rotation "$SAVED_ACCEL_ROTATION" >/dev/null ;;
+  esac
+  case "$SAVED_USER_ROTATION" in
+    "") ;;
+    null) phone_shell settings delete system user_rotation >/dev/null ;;
+    *) phone_shell settings put system user_rotation "$SAVED_USER_ROTATION" >/dev/null ;;
+  esac
+  SAVED_ACCEL_ROTATION=""; SAVED_USER_ROTATION=""
+}
 wireless_create() { # sets WIRELESS_ID; 1 if Samsung refused or the display never appeared
   local out i=0 id=""
   out="${TMPDIR:-/tmp}/dex-wireless.$$"
@@ -564,7 +600,7 @@ windowing_keeper_stop() {
   kill "$(cat "$KEEPER_PID_FILE")" 2>/dev/null || true
   rm -f "$KEEPER_PID_FILE"
 }
-restore_phone() { windowing_keeper_stop; dim_off; freeform_support_off; force_desktop_off; overlay_destroy; wireless_destroy; mouse_accel_restore; }
+restore_phone() { windowing_keeper_stop; dim_off; freeform_support_off; force_desktop_off; overlay_destroy; wireless_destroy; rotation_restore; mouse_accel_restore; }
 
 # --- screen size --------------------------------------------------------------------
 detect_screen() { # prints "WxH" or nothing
@@ -795,12 +831,14 @@ start() { # start PROFILE -> returns 0 ok, 1 error, 2 no device
       local wh="${WIRELESS_SIZE#*x}"
       WIRELESS_DENSITY=$(( (dpi * wh + 540) / 1080 ))
     fi
+    rotation_lock
     if wireless_create; then
       wireless_resize
       ok "Wireless DeX display $WIRELESS_ID ready at $WIRELESS_SIZE ($WIRELESS_DENSITY dpi): Samsung's own DeX, mouse and keyboard work as physical devices."
       local j
       for j in "${!args[@]}"; do [ "${args[$j]}" = "--display-id=WIRELESS" ] && args[j]="--display-id=$WIRELESS_ID"; done
     else
+      rotation_restore # no real DeX display after all, so nothing for the lock to protect
       warn "Samsung did not start the loopback Wireless DeX; falling back to scrcpy's virtual display (DEX_DISPLAY=virtual skips this)."
       display=virtual
       [ "${freeform_asked:-}" = 0 ] || FREEFORM=1

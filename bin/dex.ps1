@@ -21,6 +21,7 @@ $script:savedFf = ''; $script:savedBri = ''; $script:savedBriMode = ''; $script:
 $script:tuiSeen = ''; $script:tuiModel = ''; $script:tuiMsg = @('', 'DarkGray'); $script:scrcpyVer = ''
 $script:menuBottom = 0; $script:col = 0; $script:frameW = 80
 $script:savedDesktop = ''; $script:debugLog = ''; $script:logcatProcess = $null; $script:savedAccel = ''
+$script:savedAccelRotation = ''; $script:savedUserRotation = ''
 $script:overlayId = ''
 $script:adbExit = 0
 $script:opt = @{ Mode = 'auto'; Res = ''; Dpi = ''; Screen = ''; Fullscreen = ''; Freeform = ''; Mouse = ''; Display = ''; Server = ''; Debug = $false; Raw = @() }
@@ -136,6 +137,8 @@ Config: {CONFIG}
   DEX_FREEFORM, DEX_FREEFORM_SUPPORT (0|1, unset = leave the phone's value alone),
   DEX_DISPLAY (auto|wireless|overlay|virtual), DEX_SERVER (auto|patched|stock), DEX_MOUSE (uhid|sdk),
   DEX_MOUSE_ACCEL (0|1, default 0: phone mouse acceleration off while DeX runs with the uhid mouse),
+  DEX_ROTATION_LOCK (0|1, default 1: phone rotation locked landscape while a loopback Wireless DeX
+    session runs with the uhid mouse, so its pointer axes don't come out swapped),
   DEX_VIDEO_BUFFER (ms; Wi-Fi default 0 with the uhid mouse, 50 with sdk),
   DEX_IME (hide|local|fallback|default; default hide: no on-screen keyboard on the DeX screen),
   DEX_FORCE_DESKTOP (1 = also set force_desktop_mode_on_external_displays while DeX runs),
@@ -462,6 +465,32 @@ function Invoke-WirelessReattach {
     Invoke-WirelessResize
     return $true
 }
+# The real HID mouse (uhid) is bound to the loopback Wireless DeX display, which Samsung always
+# builds landscape regardless of how the phone itself is currently sitting. But the phone's own
+# *default* display can still resolve to portrait (its natural orientation) whenever nothing pins
+# it landscape, and Android's own pointer-cursor rendering for a real HID device has been seen to
+# follow that default-display rotation rather than the one it's actually bound to: the mouse comes
+# out with its axes swapped the moment it leaves the mirrored DeX window. This is the same root
+# cause already confirmed (and fixed) in the standalone DeX Here app, where locking its window to
+# landscape fixed it; there's no window to lock here, so this locks the phone's rotation instead,
+# for the lifetime of the session only.
+function Invoke-RotationLock {
+    if ((Get-Cfg 'DEX_ROTATION_LOCK') -eq '0') { return }
+    $script:savedAccelRotation = Get-PhoneValue @('settings', 'get', 'system', 'accelerometer_rotation')
+    $script:savedUserRotation = Get-PhoneValue @('settings', 'get', 'system', 'user_rotation')
+    # already landscape (90 or 270): keep which way it's facing; otherwise force 90.
+    $target = if ($script:savedUserRotation -in '1', '3') { $script:savedUserRotation } else { '1' }
+    Invoke-Phone @('settings', 'put', 'system', 'accelerometer_rotation', '0') | Out-Null
+    Invoke-Phone @('settings', 'put', 'system', 'user_rotation', $target) | Out-Null
+    Write-Host "Phone rotation locked landscape while DeX runs (keeps the real mouse pointer's axes straight; DEX_ROTATION_LOCK=0 skips this)." -ForegroundColor DarkGray
+}
+function Invoke-RotationRestore {
+    if ($script:savedAccelRotation -eq 'null') { Invoke-Phone @('settings', 'delete', 'system', 'accelerometer_rotation') | Out-Null }
+    elseif ($script:savedAccelRotation) { Invoke-Phone @('settings', 'put', 'system', 'accelerometer_rotation', $script:savedAccelRotation) | Out-Null }
+    if ($script:savedUserRotation -eq 'null') { Invoke-Phone @('settings', 'delete', 'system', 'user_rotation') | Out-Null }
+    elseif ($script:savedUserRotation) { Invoke-Phone @('settings', 'put', 'system', 'user_rotation', $script:savedUserRotation) | Out-Null }
+    $script:savedAccelRotation = ''; $script:savedUserRotation = ''
+}
 function Test-Samsung { return ((Get-PhoneValue @('getprop', 'ro.product.manufacturer')) -match '^samsung$') }
 function Invoke-WirelessCreate {
     # adb push reports progress on stderr; under 'Stop' Windows PowerShell 5.1 turns that into a
@@ -564,6 +593,7 @@ function Invoke-PhoneRestore {
     $script:savedAccel = ''
     Invoke-OverlayDestroy
     Invoke-WirelessDestroy
+    Invoke-RotationRestore
     $script:savedDesktop = ''
     $script:savedBri = ''; $script:savedBriMode = ''; $script:savedFf = ''
 }
@@ -818,6 +848,7 @@ function Invoke-DexStart([string]$Kind) {
                 $wh = [int]($script:wirelessSize.Split('x')[1])
                 $script:wirelessDensity = [string][int][math]::Floor(([int]$dpi * $wh + 540) / 1080)
             }
+            Invoke-RotationLock
             if (Invoke-WirelessCreate) {
                 Invoke-WirelessResize
                 Write-Ok "Wireless DeX display $($script:wirelessId) ready at $($script:wirelessSize) ($($script:wirelessDensity) dpi): Samsung's own DeX, mouse and keyboard work as physical devices."
@@ -825,6 +856,7 @@ function Invoke-DexStart([string]$Kind) {
                     if ($_ -eq '--display-id=WIRELESS') { "--display-id=$($script:wirelessId)" } else { $_ }
                 })
             } else {
+                Invoke-RotationRestore # no real DeX display after all, so nothing for the lock to protect
                 Write-Warn "Samsung did not start the loopback Wireless DeX; falling back to scrcpy's virtual display (DEX_DISPLAY=virtual skips this)."
                 $display = 'virtual'
                 $watch = $watchAsked

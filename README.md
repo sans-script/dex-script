@@ -137,8 +137,8 @@ multitasking. Closing the window doesn't kill your apps; they move back to the p
 
 Settings persist in `~/.config/dex/config` (Windows: `%APPDATA%\dex\config`), e.g.
 `DEX_SCREEN=dim`, `DEX_FULLSCREEN=1`, `DEX_DPI=150`, `DEX_RES=2560x1440`, `DEX_SHORTCUT_MOD=lalt`,
-`DEX_MOUSE=sdk`, `DEX_MOUSE_ACCEL=1`, `DEX_VIDEO_BUFFER=50`, `DEX_IME=local`, `DEX_DISPLAY=virtual`,
-`DEX_SERVER=stock`, `DEX_EXTRA_ARGS=...`. The menu keys
+`DEX_MOUSE=sdk`, `DEX_MOUSE_ACCEL=1`, `DEX_ROTATION_LOCK=0`, `DEX_VIDEO_BUFFER=50`, `DEX_IME=local`,
+`DEX_DISPLAY=virtual`, `DEX_SERVER=stock`, `DEX_EXTRA_ARGS=...`. The menu keys
 `s`, `f` and `r` write the common ones for you; display, server and mouse are picked
 automatically (the menu shows them only when the config overrides them).
 
@@ -178,6 +178,11 @@ The price is that the DeX window *captures* the PC pointer while it has focus. *
 (Cmd on macOS) to give the pointer back to the PC, click the window to capture it again. If you
 prefer the old behaviour (pointer never captured, title bars may not drag), use `--mouse sdk`
 (or `DEX_MOUSE=sdk`). Android 14 and older phones fall back to `sdk` automatically.
+
+With the loopback Wireless DeX display (`wireless`, the default on Samsung), `dex` also locks the
+phone's own rotation to landscape for the session (`DEX_ROTATION_LOCK=0` skips this): Samsung
+always builds that display landscape, but if the phone itself resolves to portrait the real mouse
+pointer comes out with its axes swapped the moment it leaves the mirrored window.
 
 ### Phone screen while DeX runs
 
