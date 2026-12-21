@@ -2,8 +2,14 @@
 
 # dex-script — Samsung DeX in a window on any PC
 
+[![build](https://github.com/sans-script/dex-script/actions/workflows/ci.yml/badge.svg)](https://github.com/sans-script/dex-script/actions/workflows/ci.yml)
+[![patched scrcpy server](https://github.com/sans-script/dex-script/actions/workflows/server.yml/badge.svg)](https://github.com/sans-script/dex-script/actions/workflows/server.yml)
+
 Run **Samsung DeX** from a Galaxy phone (One UI 8+, e.g. Galaxy S25 on One UI 9) inside a
 **resizable window** on Linux, macOS or Windows — over **USB or Wi-Fi**, no admin rights needed.
+
+Looking for DeX on the **tablet's own screen**, no PC involved? That's a separate app,
+[**DeX Here**](https://github.com/sans-script/DexHere).
 
 It uses [scrcpy](https://github.com/Genymobile/scrcpy) to mirror a second display of the phone.
 On One UI 8.0 that is scrcpy's own virtual display, which resizes with the window. On One UI 8.5/9
@@ -11,10 +17,6 @@ On One UI 8.0 that is scrcpy's own virtual display, which resizes with the windo
 gives desktop windows (title bars, drag, resize, minimize), so `dex` ships a patched server that
 fixes the display flags, and falls back to a system *overlay display* when the patched server is
 not available (see [How it works](#how-it-works)).
-
-## Android tablet app
-
-The independent DeX Here app is maintained in its own repository: [sans-script/DexHere](https://github.com/sans-script/DexHere).
 
 > **Fork of [ErenKaynak/dex-script](https://github.com/ErenKaynak/dex-script)**, tested on a
 > Galaxy Tab S10 Lite (One UI 9, Android 17) with a Brazilian ABNT2 keyboard. Changes:
